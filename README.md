@@ -1,0 +1,72 @@
+# Balta Trace
+
+**Drive it once, run it in auto.** Balta Trace is a desktop path planner for **FRC 10213 BALTA**.
+You drive the robot with the controller, it records where the robot goes and which mechanism buttons you press,
+and turns that into a real [PathPlanner](https://pathplanner.dev) path, with event markers, that PathPlannerLib runs in auto.
+
+The files it saves are normal PathPlanner `.path` / `.auto` files. You can open and tweak them in the PathPlanner app too.
+
+## Install
+
+Download **`Balta Trace Setup x.y.z.exe`** from Releases and run it. Windows may show a SmartScreen warning because the app isn't code-signed. Click **More info → Run anyway**.
+
+## How to use
+
+1. **Project tab → Open project folder…** and pick your robot code folder (the one with `build.gradle`).
+   Balta Trace finds `RobotContainer.java` and fills the **Buttons → Events** table from your bindings, e.g.
+   `operator.rightBumper().whileTrue(intake.run())` becomes button **RB (pad 1)** → event **intake**.
+   - Drive-only bindings (brake, heading reset, SysId) start unchecked.
+   - Rename events, uncheck buttons, or add buttons by hand. This is saved per project.
+2. **Connect.** Put your team number in the top bar (default 10213) and connect the laptop to the robot.
+   The dot turns green when connected, and the status bar shows the robot pose.
+3. **Record tab → ● REC** (or press **R**). Drive the auto routine with the controller.
+   Press mechanism buttons where they should happen. Each press drops a marker. Press **■ STOP** when done.
+4. **Make path →** smooths the drive into a PathPlanner path. In the **Edit tab** you can drag waypoints and handles,
+   insert or delete waypoints, move or rename event markers, and edit rotations and speed limits. `Ctrl+Z` undoes.
+5. **Save.** This writes `src/main/deploy/pathplanner/paths/<name>.path` (and `autos/<name>.auto`). It always asks before overwriting.
+6. **Copy the NamedCommands snippet** it shows and paste it into `RobotContainer` **before** `AutoBuilder` builds your autos:
+
+   ```java
+   NamedCommands.registerCommand("intake", intake.run());
+   NamedCommands.registerCommand("Shoot", new ShootCommand(shooter));
+   ```
+
+   Then deploy. The auto shows up in your PathPlanner auto chooser.
+
+> The Driver Station and Balta Trace both read the controller at the same time. Keep the DS open and the robot enabled while recording.
+
+## Robot requirements
+
+- CTRE Phoenix 6 swerve from Tuner X (`CommandSwerveDrivetrain`), with the generated `Telemetry` registered
+  (`drivetrain.registerTelemetry(logger::telemeterize)`). This publishes the pose Balta Trace reads.
+- PathPlannerLib with `AutoBuilder.configure(...)` set up for your drivetrain.
+
+### Pose topic
+
+The default is `/DriveState/Pose` (struct Pose2d, published by the CTRE `Telemetry`). `/Pose/robotPose`
+(double[] x, y, degrees) also works. If the status bar says **"No pose data"**, open AdvantageScope or OutlineViewer,
+find your pose topic, and paste it into **Settings → Pose topic**.
+
+## Testing without a robot
+
+- **WPILib simulator:** run your robot code in sim and set **Settings → Robot address** to `localhost`.
+- **Fake robot:** `npm run fake-robot` starts a fake NT4 server that drives a figure-eight. Set the address to `localhost`.
+
+## Development
+
+```powershell
+npm install
+npm start          # run the app
+npm test           # unit tests (Vitest)
+npm run dist       # build the Windows installer into dist/
+```
+
+> If `npm run dist` fails with an NSIS "could not open file" error, the folder path is too long for Windows.
+> Clone the repo to a short path (like `C:\bt`) and build there.
+
+Code layout: `src/core/` is pure logic and unit-tested (binding parser, NT4 client, recorder, path fitting, PathPlanner files).
+`src/ui/` is the app (field canvas and tabs). `main.cjs` / `preload.cjs` are the Electron shell.
+
+---
+
+Made for BALTA 10213 🪓
