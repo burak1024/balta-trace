@@ -1,7 +1,7 @@
 // One list of recordable events: rows read from the robot code (controller button + optional key)
 // plus custom events (key only). Each has a mode taken from the trigger (onTrue/whileTrue/...).
 import { store } from './app.js';
-import { nextFreeKey } from '../core/keys.js';
+import { nextFreeKey, isPadInput } from '../core/keys.js';
 
 export const MODE_LABEL = {
   press: '● press',
@@ -56,11 +56,16 @@ export function recorderBindings() {
 // Controller button combos to poll: [{ id, pad, button }]
 export function padInputs() {
   const seen = new Map();
+  const add = (id) => {
+    const m = id.match(/^pad(\d+):(.+)$/);
+    if (m && !seen.has(id)) seen.set(id, { id, pad: +m[1], button: m[2] });
+  };
   for (const r of store.project.bindings) {
-    if (!r.use || r.manual) continue;
-    const id = `pad${r.pad}:${r.button}`;
-    if (!seen.has(id)) seen.set(id, { id, pad: r.pad, button: r.button });
+    if (!r.use) continue;
+    if (!r.manual) add(`pad${r.pad}:${r.button}`);
+    if (isPadInput(r.key)) add(r.key);
   }
+  for (const c of loadCustom()) if (isPadInput(c.key)) add(c.key);
   return [...seen.values()];
 }
 

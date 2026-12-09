@@ -15,7 +15,8 @@ Download **`Balta Trace Setup x.y.z.exe`** from Releases and run it. Windows may
 1. **Project tab → Open project folder…** and pick your robot code folder (the one with `build.gradle`).
    Every controller binding in `RobotContainer.java` becomes an **event**, for example
    `operator.rightBumper().whileTrue(intake.run())` becomes event **intake** on **RB (pad 1)**.
-   - Each event works from its **controller button** (Xbox or PS4) **and** from a **keyboard key**. Click the key box and press a key to change it. Backspace clears it.
+   - Each event works from its **controller button** from the code **and** from one extra input you assign: click the input box,
+     then press a **keyboard key** or **any PS4/Xbox button**. Backspace clears it. With a PS4/PS5 controller, buttons show as ✕ ○ □ △ L1 R1 ….
    - The **mode comes from your code's trigger**:
 
      | Trigger in code | Mode | What gets recorded |

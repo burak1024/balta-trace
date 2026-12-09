@@ -4,6 +4,7 @@ import { store } from './app.js';
 import { onTopicChange } from './settings.js';
 import { teamToAddress } from '../core/address.js';
 import { NT4Client, PoseWatcher } from '../core/nt4.js';
+import { padStyleFromId } from '../core/keys.js';
 
 let client = null, watcher = null, retry = null;
 
@@ -33,6 +34,7 @@ function stop() {
 export function readGamepads() {
   const pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean);
   store.padConnected = pads.length > 0;
+  if (pads.length) store.padStyle = padStyleFromId(pads[0].id); // PS4/PS5 -> ✕○□△ names
   return pads;
 }
 

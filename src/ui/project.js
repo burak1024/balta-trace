@@ -2,7 +2,7 @@
 import { store, status, renderSide } from './app.js';
 import { parseBindings, parseControllerPorts, triggerMode } from '../core/bindings.js';
 import { commandToEventName } from '../core/names.js';
-import { keyLabel, isAssignableKey } from '../core/keys.js';
+import { keyLabel, isAssignableKey, inputLabel, buttonLabel, padInputId, isPadInput } from '../core/keys.js';
 import { MODE_LABEL, loadCustom, saveCustom, assignDefaultKeys } from './events.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -65,7 +65,27 @@ export function init() {
     let code = e.code;
     if (code === 'Escape') { renderSide(); return; }
     if (code === 'Backspace' || code === 'Delete') code = '';
-    else if (!isAssignableKey(code)) { status(`${keyLabel(code)} can't be used (R starts recording)`, true); renderSide(); return; }
+    else if (!isAssignableKey(code) && !isPadInput(code)) { status(`${keyLabel(code)} can't be used (R starts recording)`, true); renderSide(); return; }
+    assign(target, code);
+  }, true);
+}
+
+// Poll controllers while the assign box waits: the first newly pressed button is assigned.
+let padBaseline = null;
+function pollCapture() {
+  if (!capturing) { padBaseline = null; return; }
+  const pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean);
+  const now = new Set();
+  for (const p of pads) p.buttons.forEach((b, i) => { if (b.pressed) now.add(padInputId(p.index, i)); });
+  if (!padBaseline) { padBaseline = now; return requestAnimationFrame(pollCapture); }
+  const hit = [...now].find((id) => id && !padBaseline.has(id));
+  padBaseline = new Set([...now].filter((id) => padBaseline.has(id)));
+  if (hit) { const target = capturing; capturing = null; padBaseline = null; assign(target, hit); return; }
+  requestAnimationFrame(pollCapture);
+}
+
+function assign(target, code) {
+  {
     if (target.kind === 'row') {
       const row = store.project.bindings[target.index];
       // every row of the same controller button shares the key
@@ -75,9 +95,10 @@ export function init() {
       const list = loadCustom(); list[target.index].key = code; saveCustom(list);
     }
     const clash = clashes(code);
-    status(code ? (clash.length > 1 ? `Key ${keyLabel(code)} is shared by: ${clash.join(', ')}` : `Assigned ${keyLabel(code)}`) : 'Key cleared', clash.length > 1);
+    const label = inputLabel(code, store.padStyle);
+    status(code ? (clash.length > 1 ? `${label} is shared by: ${clash.join(', ')}` : `Assigned ${label}`) : 'Cleared', clash.length > 1);
     renderSide();
-  }, true);
+  }
 }
 
 function clashes(code) {
@@ -89,21 +110,21 @@ function clashes(code) {
   return groups.size > 1 ? [...names] : [];
 }
 
-const keyBtn = (code, attrs) => `<button class="btn keybtn" ${attrs}>${capturing && attrs.includes(`"${capturing.kind}:${capturing.index}"`) ? 'Press…' : esc(keyLabel(code))}</button>`;
+const keyBtn = (code, attrs) => `<button class="btn keybtn" ${attrs}>${capturing && attrs.includes(`"${capturing.kind}:${capturing.index}"`) ? 'Press…' : esc(inputLabel(code, store.padStyle))}</button>`;
 const modeSelect = (mode, attrs) => `<select class="input mode" ${attrs}>${Object.entries(MODE_LABEL).map(([m, l]) => `<option value="${m}" ${m === mode ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 
 export function render(el) {
   const p = store.project;
   el.innerHTML = `
     <h2>Robot Project</h2>
-    <p class="sub">Open your robot code folder. Every controller binding becomes an event: press its <b>controller button</b> or its <b>keyboard key</b> while recording.</p>
+    <p class="sub">Open your robot code folder. Every controller binding becomes an event. Each one also gets an extra input: a <b>keyboard key</b> or <b>any PS4/Xbox button</b>.</p>
     <button class="btn primary block" id="open">${p.dir ? 'Change project…' : 'Open project folder…'}</button>
     ${p.dir ? `<div class="section"><h3>Folder</h3><div class="path">${esc(p.dir)}</div>
       ${p.containerPath ? `<div class="path" style="margin-top:6px">✓ ${esc(p.containerPath.slice(p.dir.length + 1))}</div>` : ''}</div>` : ''}
     ${message ? `<div class="msg">${esc(message)}</div>` : ''}
     <div class="section"><h3>From robot code</h3><div id="tbl"></div></div>
-    <div class="section"><h3>Custom events (keyboard only)</h3><div id="custom"></div></div>
-    <p class="sub">● = one marker. ━ = one zone (the command runs while the robot is inside it). The mode comes from the trigger in your code. Click a key to change it, Backspace clears it.</p>`;
+    <div class="section"><h3>Custom events</h3><div id="custom"></div></div>
+    <p class="sub">● = one marker. ━ = one zone (the command runs while the robot is inside it). The mode comes from the trigger in your code. Click the input box, then press a key or a controller button. Backspace clears it.</p>`;
   el.querySelector('#open').addEventListener('click', async () => {
     const r = await window.balta.pickProject();
     if (r) openProject(r.dir);
@@ -121,7 +142,7 @@ function renderTable(host) {
       <input type="checkbox" data-i="${i}" data-f="use" ${b.use ? 'checked' : ''}>
       <div class="evmain">
         <input type="text" class="input" data-i="${i}" data-f="event" value="${esc(b.event)}">
-        <div class="evmeta"><span class="btnkey ${b.isDrive ? 'drive' : ''}">${esc(b.button)}</span> ${esc(b.controller)} · pad ${b.pad} · <code>${esc(b.trigger)}</code></div>
+        <div class="evmeta"><span class="btnkey ${b.isDrive ? 'drive' : ''}">${esc(buttonLabel(b.button, store.padStyle))}</span> ${esc(b.controller)} · pad ${b.pad} · <code>${esc(b.trigger)}</code></div>
       </div>
       ${keyBtn(b.key, `data-cap="row:${i}"`)}
       ${modeSelect(b.mode, `data-i="${i}" data-f="mode"`)}
@@ -169,6 +190,7 @@ function bindCapture(host) {
     const [kind, index] = b.dataset.cap.split(':');
     capturing = { kind, index: +index };
     b.textContent = 'Press…';
-    status('Press a key for this event (Esc cancels, Backspace clears)');
+    padBaseline = null; requestAnimationFrame(pollCapture);
+    status('Press a keyboard key or a controller button (Esc cancels, Backspace clears)');
   }));
 }

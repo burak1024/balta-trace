@@ -4,7 +4,7 @@ import { drawTrail, drawMarkers } from './field.js';
 import { readGamepads } from './robot.js';
 import { Recorder } from '../core/recorder.js';
 import { buttonIndices } from '../core/bindings.js';
-import { keyLabel } from '../core/keys.js';
+import { inputLabel, buttonLabel } from '../core/keys.js';
 import { recordingToPath } from '../core/pathfit.js';
 import { setPath } from './edit.js';
 import { recorderBindings, padInputs, isZoneMode, loadCustom } from './events.js';
@@ -71,7 +71,7 @@ function legendRows() {
   const rows = [];
   for (const b of store.project.bindings) {
     if (!b.use || !b.event) continue;
-    rows.push({ name: b.event, key: b.key, pad: `${b.button} · pad ${b.pad}`, mode: b.mode, inputs: [`pad${b.pad}:${b.button}`, b.key].filter(Boolean) });
+    rows.push({ name: b.event, key: b.key, pad: `${buttonLabel(b.button, store.padStyle)}${b.pad > 0 ? `·${b.pad + 1}` : ''}`, mode: b.mode, inputs: [`pad${b.pad}:${b.button}`, b.key].filter(Boolean) });
   }
   for (const c of loadCustom()) if (c.event) rows.push({ name: c.event, key: c.key, pad: '', mode: c.mode, inputs: [c.key].filter(Boolean) });
   return rows;
@@ -95,10 +95,10 @@ export function render(el) {
     </div>
     <div class="section"><h3>Events</h3>
       <div class="legend" id="legend">${legend.map((r, i) => `
-        <span class="btnkey" data-lk="${i}">${esc(keyLabel(r.key))}</span>
+        <span class="btnkey" data-lk="${i}">${esc(inputLabel(r.key, store.padStyle))}</span>
         <span data-ln="${i}">${isZoneMode(r.mode) ? '━' : '●'} ${esc(r.name)}${r.pad ? ` <span style="color:var(--muted);font-size:10.5px">· ${esc(r.pad)}</span>` : ''}</span>
         <button class="btn" data-mark="${i}" style="padding:3px 8px;font-size:11px" title="Drop a point marker now">+</button>`).join('') || '<span class="sub" style="grid-column:1/-1">No events</span>'}</div>
-      <p class="sub" style="margin-top:6px">Change keys and modes in the Project tab. <b>+</b> drops a one-off marker.</p>
+      <p class="sub" style="margin-top:6px">Change inputs and modes in the Project tab. <b>+</b> drops a one-off marker.</p>
     </div>
     <div id="result"></div>`;
   el.querySelector('#recBtn').addEventListener('click', toggle);

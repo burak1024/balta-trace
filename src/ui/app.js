@@ -24,6 +24,7 @@ export const store = {
   poseStatus: 'stale',
   pose: null,
   padConnected: false,
+  padStyle: 'xbox',
   liveTrail: [],
   liveMarkers: [],
   path: null,      // PathPlanner path JSON being edited

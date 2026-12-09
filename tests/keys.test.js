@@ -23,3 +23,31 @@ describe('keys', () => {
     expect(nextFreeKey(used)).toBe('KeyQ');
   });
 });
+
+import { inputLabel, padStyleFromId, padInputId } from '../src/core/keys.js';
+describe('controller inputs', () => {
+  it('padInputId from gamepad index + button index', () => {
+    expect(padInputId(0, 0)).toBe('pad0:a');
+    expect(padInputId(1, 5)).toBe('pad1:rightBumper');
+    expect(padInputId(0, 16)).toBe('');
+  });
+  it('PS4 labels', () => {
+    expect(inputLabel('pad0:a', 'ps')).toBe('✕');
+    expect(inputLabel('pad0:y', 'ps')).toBe('△');
+    expect(inputLabel('pad1:rightBumper', 'ps')).toBe('R1·2');
+    expect(inputLabel('pad0:back+y', 'ps')).toBe('Share+△');
+  });
+  it('Xbox labels', () => {
+    expect(inputLabel('pad0:a', 'xbox')).toBe('A');
+    expect(inputLabel('pad0:leftTrigger', 'xbox')).toBe('LT');
+  });
+  it('keyboard ids still use key labels', () => {
+    expect(inputLabel('KeyQ', 'ps')).toBe('Q');
+    expect(inputLabel('', 'ps')).toBe('—');
+  });
+  it('detects PlayStation pads from the Gamepad id', () => {
+    expect(padStyleFromId('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)')).toBe('ps');
+    expect(padStyleFromId('DualSense Wireless Controller')).toBe('ps');
+    expect(padStyleFromId('Xbox 360 Controller (XInput STANDARD GAMEPAD)')).toBe('xbox');
+  });
+});
