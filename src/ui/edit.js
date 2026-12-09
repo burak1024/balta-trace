@@ -4,6 +4,8 @@ import { drawPath, drawTrail, drawMarkers, drawRobot } from './field.js';
 import { fieldToCanvas, canvasToField } from '../core/geometry.js';
 import { pointOnPath } from '../core/bezier.js';
 import { sanitizeName, makeAuto, namedCommandsSnippet, planSave } from '../core/ppfiles.js';
+import { shiftForInsert, shiftForDelete } from '../core/editops.js';
+import { DEFAULT_CONSTRAINTS } from '../core/pathfit.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
@@ -108,7 +110,7 @@ function removeWaypoint(i) {
     if (j > 0 && !w.prevControl) w.prevControl = mid(w.anchor, p.waypoints[j - 1].anchor, 1 / 3);
     if (j < last && !w.nextControl) w.nextControl = mid(w.anchor, p.waypoints[j + 1].anchor, 1 / 3);
   });
-  const shift = (pos) => Math.min(pos > i ? pos - 1 : pos, last);
+  const shift = (pos) => shiftForDelete(pos, i, last + 1);
   p.eventMarkers.forEach((m) => { m.waypointRelativePos = r4(shift(m.waypointRelativePos)); });
   p.rotationTargets = p.rotationTargets.map((t) => ({ ...t, waypointRelativePos: r4(shift(t.waypointRelativePos)) })).filter((t) => t.waypointRelativePos > 0 && t.waypointRelativePos < last);
   sel = null; renderSide();
@@ -124,7 +126,7 @@ function insertWaypointAfter(i) {
   const tx = b.x - a.x, ty = b.y - a.y, L = Math.hypot(tx, ty) || 1, k = L / 6;
   const w = { anchor: { x: r4(c.x), y: r4(c.y) }, prevControl: { x: r4(c.x - tx / L * k), y: r4(c.y - ty / L * k) }, nextControl: { x: r4(c.x + tx / L * k), y: r4(c.y + ty / L * k) }, isLocked: false, linkedName: null };
   p.waypoints.splice(i + 1, 0, w);
-  const shift = (pos) => (pos > i + 0.5 ? pos + 1 : pos > i ? i + (pos - i) * 2 : pos);
+  const shift = (pos) => shiftForInsert(pos, i);
   p.eventMarkers.forEach((m) => { m.waypointRelativePos = r4(shift(m.waypointRelativePos)); });
   p.rotationTargets.forEach((t) => { t.waypointRelativePos = r4(shift(t.waypointRelativePos)); });
   sel = { i: i + 1, k: 'anchor' }; renderSide();
@@ -148,27 +150,27 @@ export function render(el) {
     <h2>Edit Path</h2>
     <p class="sub">Drag points on the field. <span class="btnkey">Del</span> removes the selection, <span class="btnkey">Ctrl+Z</span> undoes.</p>
     ${w ? `<div class="section"><h3>Waypoint ${sel.i + 1} of ${p.waypoints.length}</h3>
-      <div class="field"><label>X (m)</label><input type="number" step="0.01" id="wx" value="${w.anchor.x}"></div>
-      <div class="field"><label>Y (m)</label><input type="number" step="0.01" id="wy" value="${w.anchor.y}"></div>
+      <div class="field"><label>X (m)</label><input type="number" step="0.01" id="wx" value="${esc(w.anchor.x)}"></div>
+      <div class="field"><label>Y (m)</label><input type="number" step="0.01" id="wy" value="${esc(w.anchor.y)}"></div>
       <div class="row"><button class="btn" id="wIns" ${sel.i >= p.waypoints.length - 1 ? 'disabled' : ''}>Insert after</button><button class="btn" id="wDel">Delete</button></div></div>` : ''}
     ${m ? `<div class="section"><h3>Event marker</h3>
       <div class="field"><label>Event</label><select id="mName">${names.map((n) => `<option ${n === m.name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
-      <div class="field"><label>Position</label><input type="number" step="0.05" min="0" max="${segs()}" id="mPos" value="${m.waypointRelativePos}"></div>
+      <div class="field"><label>Position</label><input type="number" step="0.05" min="0" max="${segs()}" id="mPos" value="${esc(m.waypointRelativePos)}"></div>
       <button class="btn" id="mDel">Delete marker</button></div>` : ''}
     <div class="section"><h3>Event markers (${p.eventMarkers.length})</h3>
-      ${p.eventMarkers.map((mk, i) => `<div class="list-item ${sel && sel.marker === i ? 'sel' : ''}" data-m="${i}"><span>${esc(mk.name)}</span><span class="tag">@ ${mk.waypointRelativePos}</span></div>`).join('') || '<div class="sub">None</div>'}
+      ${p.eventMarkers.map((mk, i) => `<div class="list-item ${sel && sel.marker === i ? 'sel' : ''}" data-m="${i}"><span>${esc(mk.name)}</span><span class="tag">@ ${esc(mk.waypointRelativePos)}</span></div>`).join('') || '<div class="sub">None</div>'}
       <div class="row" style="margin-top:6px"><select class="input" id="addName">${names.map((n) => `<option>${esc(n)}</option>`).join('')}</select><button class="btn" id="addMk" ${names.length ? '' : 'disabled'}>Add</button></div>
     </div>
     <div class="section"><h3>Rotation</h3>
-      <div class="field"><label>Start (°)</label><input type="number" step="1" id="rStart" value="${p.idealStartingState.rotation}"></div>
-      <div class="field"><label>End (°)</label><input type="number" step="1" id="rEnd" value="${p.goalEndState.rotation}"></div>
-      ${p.rotationTargets.map((t, i) => `<div class="field"><label>Target @ ${t.waypointRelativePos}</label><div class="row"><input type="number" step="1" data-rt="${i}" value="${t.rotationDegrees}"><button class="btn" data-rtdel="${i}" title="Remove">✕</button></div></div>`).join('')}
+      <div class="field"><label>Start (°)</label><input type="number" step="1" id="rStart" value="${esc(p.idealStartingState.rotation)}"></div>
+      <div class="field"><label>End (°)</label><input type="number" step="1" id="rEnd" value="${esc(p.goalEndState.rotation)}"></div>
+      ${p.rotationTargets.map((t, i) => `<div class="field"><label>Target @ ${esc(t.waypointRelativePos)}</label><div class="row"><input type="number" step="1" data-rt="${i}" value="${esc(t.rotationDegrees)}"><button class="btn" data-rtdel="${i}" title="Remove">✕</button></div></div>`).join('')}
     </div>
     <div class="section"><h3>Constraints</h3>
-      <div class="field"><label>Max vel (m/s)</label><input type="number" step="0.1" data-gc="maxVelocity" value="${gc.maxVelocity}"></div>
-      <div class="field"><label>Max accel (m/s²)</label><input type="number" step="0.1" data-gc="maxAcceleration" value="${gc.maxAcceleration}"></div>
-      <div class="field"><label>Max ang vel (°/s)</label><input type="number" step="10" data-gc="maxAngularVelocity" value="${gc.maxAngularVelocity}"></div>
-      <div class="field"><label>Max ang accel (°/s²)</label><input type="number" step="10" data-gc="maxAngularAcceleration" value="${gc.maxAngularAcceleration}"></div>
+      <div class="field"><label>Max vel (m/s)</label><input type="number" step="0.1" data-gc="maxVelocity" value="${esc(gc.maxVelocity)}"></div>
+      <div class="field"><label>Max accel (m/s²)</label><input type="number" step="0.1" data-gc="maxAcceleration" value="${esc(gc.maxAcceleration)}"></div>
+      <div class="field"><label>Max ang vel (°/s)</label><input type="number" step="10" data-gc="maxAngularVelocity" value="${esc(gc.maxAngularVelocity)}"></div>
+      <div class="field"><label>Max ang accel (°/s²)</label><input type="number" step="10" data-gc="maxAngularAcceleration" value="${esc(gc.maxAngularAcceleration)}"></div>
     </div>
     <div class="section"><h3>Save to robot project</h3>
       <input class="input" id="pName" value="${esc(store.pathName)}" placeholder="Path name">
@@ -222,8 +224,15 @@ async function save() {
     const ok = await window.balta.confirm(`These files already exist and will be overwritten:\n\n${plan.conflicts.join('\n')}\n\nOverwrite?`);
     if (!ok) { status('Save cancelled'); return; }
   }
-  await window.balta.writeText(plan.pathFile, JSON.stringify(store.path, null, 2));
-  if (plan.autoFile) await window.balta.writeText(plan.autoFile, JSON.stringify(makeAuto(name), null, 2));
+  try {
+    await window.balta.writeText(plan.pathFile, JSON.stringify(store.path, null, 2));
+    if (plan.autoFile) await window.balta.writeText(plan.autoFile, JSON.stringify(makeAuto(name), null, 2));
+  } catch (err) {
+    snippet = '';
+    status(`Save failed: ${String(err && err.message || err).replace(/^Error invoking remote method '\w+': /, '')}`, true);
+    renderSide();
+    return;
+  }
   snippet = namedCommandsSnippet(store.path.eventMarkers.map((mk) => mk.name), store.project.bindings);
   status(`Saved ${name}.path${plan.autoFile ? ` and ${name}.auto` : ''}`);
   renderSide();
@@ -239,11 +248,24 @@ async function listExisting(host) {
     try {
       const path = JSON.parse(text);
       if (!Array.isArray(path.waypoints) || path.waypoints.length < 2) throw new Error('no waypoints');
-      path.eventMarkers ||= []; path.rotationTargets ||= []; path.globalConstraints ||= {};
+      path.eventMarkers ||= []; path.rotationTargets ||= [];
+      path.globalConstraints = { ...DEFAULT_CONSTRAINTS, ...(path.globalConstraints || {}) };
       path.idealStartingState ||= { velocity: 0, rotation: 0 }; path.goalEndState ||= { velocity: 0, rotation: 0 };
+      if (!validNumbers(path)) throw new Error('bad numbers');
       store.liveTrail = []; store.liveMarkers = [];
       setPath(path, n.dataset.f.replace(/\.path$/, ''));
       renderSide();
     } catch { status(`Could not read ${n.dataset.f}`, true); }
   }));
+}
+
+// Every numeric field the editor shows must be a finite number (guards against odd or hostile files).
+function validNumbers(p) {
+  const fin = (v) => typeof v === 'number' && Number.isFinite(v);
+  const pt = (o) => o === null || (o && fin(o.x) && fin(o.y));
+  return p.waypoints.every((w) => w.anchor && pt(w.anchor) && pt(w.prevControl ?? null) && pt(w.nextControl ?? null))
+    && p.eventMarkers.every((m) => typeof m.name === 'string' && fin(m.waypointRelativePos))
+    && p.rotationTargets.every((t) => fin(t.waypointRelativePos) && fin(t.rotationDegrees))
+    && fin(p.idealStartingState.rotation) && fin(p.goalEndState.rotation)
+    && ['maxVelocity', 'maxAcceleration', 'maxAngularVelocity', 'maxAngularAcceleration'].every((k) => fin(p.globalConstraints[k]));
 }

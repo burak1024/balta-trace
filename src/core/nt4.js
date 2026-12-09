@@ -26,15 +26,19 @@ export class NT4Client {
     let ws;
     try { ws = new this.WS(this.url, ['v4.1.networktables.first.wpi.edu', 'networktables.first.wpi.edu']); }
     catch { this.setStatus('disconnected'); return; }
+    if (this.ws) { const old = this.ws; this.ws = null; old.close(); }
     this.ws = ws;
     ws.binaryType = 'arraybuffer';
+    const live = () => this.ws === ws; // ignore events from a socket we already replaced
     ws.onopen = () => {
+      if (!live()) return;
       this.setStatus('connected');
       for (const [topic, e] of this.subs) this.sendSubscribe(topic, e.uid);
     };
-    ws.onclose = () => { this.idToName.clear(); this.setStatus('disconnected'); };
+    ws.onclose = () => { if (!live()) return; this.idToName.clear(); this.setStatus('disconnected'); };
     ws.onerror = () => { /* onclose follows */ };
     ws.onmessage = (ev) => {
+      if (!live()) return;
       if (typeof ev.data === 'string') {
         for (const m of JSON.parse(ev.data)) {
           if (m.method === 'announce') { this.idToName.set(m.params.id, m.params.name); this.types.set(m.params.name, m.params.type); }
@@ -51,7 +55,12 @@ export class NT4Client {
       }
     };
   }
-  close() { this.closed = true; if (this.ws) this.ws.close(); }
+  close() {
+    this.closed = true;
+    const ws = this.ws; this.ws = null;
+    if (ws) ws.close();
+    this.setStatus('disconnected');
+  }
 }
 
 // Decode a pose value: double[] [x, y, deg] (CTRE /Pose/robotPose) or struct:Pose2d (x, y, radians, little-endian).

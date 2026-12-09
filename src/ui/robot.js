@@ -11,19 +11,22 @@ function start() {
   stop();
   const host = (store.settings.address || '').trim() || teamToAddress(store.settings.team);
   const url = `ws://${host}:5810/nt/balta-trace`;
-  client = new NT4Client(url, { WebSocketImpl: WebSocket, decodeMulti });
-  client.onStatus((s) => {
+  const c = new NT4Client(url, { WebSocketImpl: WebSocket, decodeMulti });
+  client = c;
+  c.onStatus((s) => {
+    if (client !== c) return; // a replaced client must not touch state or reconnect
     store.conn = s;
-    if (s === 'disconnected' && !client.closed) { clearTimeout(retry); retry = setTimeout(() => client && client.connect(), 1000); }
+    if (s === 'disconnected' && !c.closed) { clearTimeout(retry); retry = setTimeout(() => { if (client === c && !c.closed) c.connect(); }, 1000); }
   });
-  watcher = new PoseWatcher(client, store.settings.poseTopic);
-  client.connect();
+  watcher = new PoseWatcher(c, store.settings.poseTopic);
+  c.connect();
 }
 
 function stop() {
   clearTimeout(retry);
-  if (client) client.close();
+  const old = client;
   client = null; watcher = null;
+  if (old) old.close();
   store.conn = 'disconnected'; store.poseStatus = 'stale';
 }
 

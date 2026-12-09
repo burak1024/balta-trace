@@ -1,6 +1,7 @@
 // PathPlanner file helpers: names, .auto JSON, NamedCommands snippet, save planning.
 export function sanitizeName(s) {
   const out = String(s || '').replace(/[^A-Za-z0-9 _-]/g, '').replace(/\s+/g, ' ').trim();
+  if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(out)) return `${out} path`; // reserved Windows names
   return out || 'Recorded Path';
 }
 

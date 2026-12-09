@@ -17,6 +17,7 @@ function pose() {
   return { x, y, heading };
 }
 wss.on('connection', (ws) => {
+  console.log('clients', wss.clients.size);
   const subscribed = new Set();
   ws.on('message', (data, isBinary) => {
     if (isBinary) return;
@@ -35,6 +36,6 @@ wss.on('connection', (ws) => {
     }
     if (subscribed.has(2)) ws.send(encode([2, ts, 17, [p.x, p.y, p.heading * 180 / Math.PI]]));
   }, 20);
-  ws.on('close', () => clearInterval(timer));
+  ws.on('close', () => { clearInterval(timer); console.log('clients', wss.clients.size); });
 });
 console.log('Fake robot NT4 server on ws://localhost:5810 — set Balta Trace Settings → Robot address = localhost');

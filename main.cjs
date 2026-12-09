@@ -56,6 +56,11 @@ ipcMain.handle('findFile', (_e, dir, name) => findFile(dir, name));
 ipcMain.handle('readText', (_e, p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } });
 ipcMain.handle('exists', (_e, p) => fs.existsSync(p));
 ipcMain.handle('writeText', (_e, p, text) => {
+  const norm = path.resolve(String(p));
+  const parts = norm.split(path.sep).map((s) => s.toLowerCase());
+  const i = parts.lastIndexOf('pathplanner');
+  if (i < 1 || parts[i - 1] !== 'deploy' || !/\.(path|auto)$/i.test(norm)) throw new Error('Balta Trace only writes .path/.auto files inside deploy/pathplanner');
+  p = norm;
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, text, 'utf8');
   return true;

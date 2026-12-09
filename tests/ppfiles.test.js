@@ -45,3 +45,12 @@ describe('planSave', () => {
     expect(plan.conflicts).toEqual([]);
   });
 });
+
+describe('sanitizeName reserved Windows names', () => {
+  it('CON / nul / com1 are made safe', () => {
+    expect(sanitizeName('CON')).toBe('CON path');
+    expect(sanitizeName('nul')).toBe('nul path');
+    expect(sanitizeName('com1')).toBe('com1 path');
+    expect(sanitizeName('Console')).toBe('Console');
+  });
+});

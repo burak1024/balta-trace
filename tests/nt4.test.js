@@ -12,7 +12,7 @@ describe('teamToAddress', () => {
 class FakeWS {
   constructor(url, protocols) { this.url = url; this.protocols = protocols; this.sent = []; FakeWS.last = this; }
   send(d) { this.sent.push(d); }
-  close() { this.onclose && this.onclose(); }
+  close() { this.closedByClient = true; this.onclose && this.onclose(); }
   open() { this.onopen && this.onopen(); }
   text(obj) { this.onmessage({ data: JSON.stringify(obj) }); }
   bin(arr) { this.onmessage({ data: encode(arr).buffer }); }
@@ -69,5 +69,25 @@ describe('PoseWatcher', () => {
     expect(w.latest).toEqual({ x: 1, y: 2, rotDeg: 3 });
     now = 1999; expect(w.status).toBe('ok');
     now = 2001; expect(w.status).toBe('stale');
+  });
+});
+
+describe('NT4Client socket lifecycle', () => {
+  it('close() does not trigger a reconnect-worthy status from a stale socket, and stale messages are ignored', () => {
+    const c = new NT4Client('ws://x', { WebSocketImpl: FakeWS, decodeMulti });
+    const got = [];
+    c.subscribe('/t', (v) => got.push(v));
+    c.connect(); const first = FakeWS.last; first.open();
+    first.text([{ method: 'announce', params: { name: '/t', id: 1, type: 'double[]', properties: {} } }]);
+    c.connect(); const second = FakeWS.last;
+    expect(first.closedByClient).toBe(true);
+    second.open();
+    const statuses = [];
+    c.onStatus((s) => statuses.push(s));
+    first.onclose && first.onclose();          // late close event from the old socket
+    first.onmessage && first.onmessage({ data: encode([1, 0, 17, [9, 9, 9]]).buffer });
+    expect(statuses).toEqual([]);              // still connected via second socket
+    expect(c.status).toBe('connected');
+    expect(got).toEqual([]);
   });
 });
