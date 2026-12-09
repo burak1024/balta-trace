@@ -1,6 +1,7 @@
 // Turn a driven recording into a PathPlanner 2025 path: dedupe -> RDP simplify -> Bézier waypoints,
 // with rotation targets from the recorded heading and event markers from button presses.
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
+const r1 = (v) => Math.round(v * 10) / 10; // rotations: 0.1 degree is plenty
 const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
 const angDiff = (a, b) => { let d = (b - a) % 360; if (d > 180) d -= 360; if (d < -180) d += 360; return Math.abs(d); };
 
@@ -70,7 +71,7 @@ export function recordingToPath(rec, { eps = 0.15, constraints = {} } = {}) {
   for (let i = 1; i < pts.length; i++) {
     if (angDiff(lastHeading, pts[i].rotDeg) > 15) {
       const pos = relPos(i, kept);
-      if (pos > 0.05 && pos < n - 1 - 0.05) rotationTargets.push({ waypointRelativePos: pos, rotationDegrees: r4(pts[i].rotDeg) });
+      if (pos > 0.05 && pos < n - 1 - 0.05) rotationTargets.push({ waypointRelativePos: pos, rotationDegrees: r1(pts[i].rotDeg) });
       lastHeading = pts[i].rotDeg;
     }
   }
@@ -90,10 +91,10 @@ export function recordingToPath(rec, { eps = 0.15, constraints = {} } = {}) {
     pointTowardsZones: [],
     eventMarkers,
     globalConstraints: { ...DEFAULT_CONSTRAINTS, ...constraints },
-    goalEndState: { velocity: 0, rotation: r4(pts[pts.length - 1].rotDeg) },
+    goalEndState: { velocity: 0, rotation: r1(pts[pts.length - 1].rotDeg) },
     reversed: false,
     folder: null,
-    idealStartingState: { velocity: 0, rotation: r4(pts[0].rotDeg) },
+    idealStartingState: { velocity: 0, rotation: r1(pts[0].rotDeg) },
     useDefaultConstraints: false,
   };
 }
