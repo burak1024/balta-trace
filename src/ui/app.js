@@ -5,11 +5,13 @@ import * as projectPanel from './project.js';
 import * as recordPanel from './record.js';
 import * as editPanel from './edit.js';
 import * as settingsPanel from './settings.js';
+import * as robot from './robot.js';
 
 const PANELS = { project: projectPanel, record: recordPanel, edit: editPanel, settings: settingsPanel };
+const MODULES = [robot, ...Object.values(PANELS)]; // robot first so panels see fresh pose
 
 function loadSettings() {
-  const d = { team: 10213, poseTopic: '/DriveState/Pose', eps: 0.15, maxVelocity: 3.0, maxAcceleration: 3.0, maxAngularVelocity: 540, maxAngularAcceleration: 720 };
+  const d = { team: 10213, address: '', poseTopic: '/DriveState/Pose', eps: 0.15, maxVelocity: 3.0, maxAcceleration: 3.0, maxAngularVelocity: 540, maxAngularAcceleration: 720 };
   try { return { ...d, ...JSON.parse(localStorage.getItem('bt.settings') || '{}') }; } catch { return d; }
 }
 
@@ -97,7 +99,7 @@ function frame() {
     }
     if (store.poseStatus === 'ok') drawRobot(ctx, v, store.pose);
   }
-  for (const p of Object.values(PANELS)) if (p.tick) p.tick();
+  for (const p of MODULES) if (p.tick) p.tick();
   refreshStatus();
   requestAnimationFrame(frame);
 }
@@ -117,11 +119,11 @@ const logo = new Image(); logo.src = 'assets/logo.svg'; setLogo(logo);
 $('team').value = store.settings.team;
 $('team').addEventListener('change', () => {
   const t = parseInt($('team').value, 10);
-  if (t > 0) { store.settings.team = t; saveSettings(); for (const p of Object.values(PANELS)) if (p.onTeamChange) p.onTeamChange(); }
+  if (t > 0) { store.settings.team = t; saveSettings(); for (const p of MODULES) if (p.onTeamChange) p.onTeamChange(); }
 });
 for (const b of document.querySelectorAll('#rail button')) b.addEventListener('click', () => showTab(b.dataset.tab));
 new ResizeObserver(resize).observe(canvas.parentElement);
 resize();
-for (const p of Object.values(PANELS)) if (p.init) p.init();
+for (const p of MODULES) if (p.init) p.init();
 showTab('project');
 requestAnimationFrame(frame);

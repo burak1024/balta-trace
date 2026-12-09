@@ -31,7 +31,8 @@
   "devDependencies": {
     "electron": "^33.4.11",
     "electron-builder": "^25.1.8",
-    "vitest": "^2.1.9"
+    "vitest": "^2.1.9",
+    "ws": "^8.23.1"
   },
   "dependencies": {
     "@msgpack/msgpack": "^3.1.3"
