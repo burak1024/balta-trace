@@ -39,3 +39,19 @@ describe('parseBindings', () => {
     expect(find(list, 'operator', 'povUp').command).toBe('Commands.runOnce(() -> arm.up())');
   });
 });
+
+import { parseControllerPorts, buttonIndices } from '../src/core/bindings.js';
+describe('parseControllerPorts', () => {
+  it('reads declared ports', () => {
+    expect(parseControllerPorts(src)).toEqual({ joystick: 0, operator: 1 });
+  });
+  it('empty source', () => expect(parseControllerPorts('')).toEqual({}));
+});
+describe('buttonIndices', () => {
+  it('maps standard gamepad indices incl. combos', () => {
+    expect(buttonIndices('a')).toEqual([0]);
+    expect(buttonIndices('rightBumper')).toEqual([5]);
+    expect(buttonIndices('back+y')).toEqual([8, 3]);
+    expect(buttonIndices('povRight')).toEqual([15]);
+  });
+});

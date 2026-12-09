@@ -54,3 +54,21 @@ export function parseBindings(javaSource) {
   }
   return out;
 }
+
+// Map controller field names to Driver Station ports: `new CommandXboxController(1)` etc.
+export function parseControllerPorts(javaSource) {
+  const out = {};
+  if (!javaSource) return out;
+  const re = /(\w+)\s*=\s*new\s+Command(?:Xbox|PS4|PS5|Generic)Controller\s*\(\s*(\d+)\s*\)/g;
+  let m;
+  while ((m = re.exec(stripComments(javaSource)))) out[m[1]] = parseInt(m[2], 10);
+  return out;
+}
+
+// Standard Gamepad API button indices (Xbox layout).
+export const GAMEPAD_INDEX = { a: 0, b: 1, x: 2, y: 3, leftBumper: 4, rightBumper: 5, leftTrigger: 6, rightTrigger: 7,
+  back: 8, start: 9, leftStick: 10, rightStick: 11, povUp: 12, povDown: 13, povLeft: 14, povRight: 15 };
+
+export function buttonIndices(button) {
+  return button.split('+').map((b) => GAMEPAD_INDEX[b]).filter((i) => i !== undefined);
+}
