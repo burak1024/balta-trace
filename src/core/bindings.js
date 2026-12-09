@@ -1,0 +1,56 @@
+// Reads WPILib command-based button bindings out of Java source (e.g. RobotContainer.java).
+export const BUTTONS = ['a', 'b', 'x', 'y', 'leftBumper', 'rightBumper', 'leftTrigger', 'rightTrigger', 'back', 'start',
+  'povUp', 'povDown', 'povLeft', 'povRight', 'leftStick', 'rightStick'];
+export const TRIGGERS = ['onTrue', 'whileTrue', 'onFalse', 'whileFalse', 'toggleOnTrue'];
+const DRIVE_RE = /drivetrain|brake|seedFieldCentric|point|sysId|applyRequest/i;
+
+// Remove // and /* */ comments while leaving string literals intact.
+export function stripComments(src) {
+  let out = '', i = 0;
+  while (i < src.length) {
+    const c = src[i], n = src[i + 1];
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < src.length && src[j] !== c) j += src[j] === '\\' ? 2 : 1;
+      out += src.slice(i, j + 1); i = j + 1;
+    } else if (c === '/' && n === '/') {
+      while (i < src.length && src[i] !== '\n') i++;
+    } else if (c === '/' && n === '*') {
+      const end = src.indexOf('*/', i + 2);
+      i = end < 0 ? src.length : end + 2;
+    } else { out += c; i++; }
+  }
+  return out;
+}
+
+// Given index of an opening '(', return index of its matching ')', or -1.
+function matchParen(s, open) {
+  let depth = 0;
+  for (let i = open; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"' || c === "'") { let j = i + 1; while (j < s.length && s[j] !== c) j += s[j] === '\\' ? 2 : 1; i = j; continue; }
+    if (c === '(') depth++;
+    else if (c === ')' && --depth === 0) return i;
+  }
+  return -1;
+}
+
+export function parseBindings(javaSource) {
+  if (!javaSource) return [];
+  const src = stripComments(javaSource);
+  const re = new RegExp(String.raw`(\w+)\.(\w+)\(\)((?:\s*\.and\(\s*\w+\.\w+\(\)\s*\))*)\s*\.(${TRIGGERS.join('|')})\(`, 'g');
+  const out = [];
+  let m;
+  while ((m = re.exec(src))) {
+    const [, controller, button, combo, trigger] = m;
+    if (!BUTTONS.includes(button)) continue;
+    const extra = [...combo.matchAll(/\.and\(\s*\w+\.(\w+)\(\)\s*\)/g)].map((x) => x[1]);
+    const open = m.index + m[0].length - 1;
+    const close = matchParen(src, open);
+    if (close < 0) continue;
+    const command = src.slice(open + 1, close).replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim();
+    const isDrive = DRIVE_RE.test(command);
+    out.push({ controller, button: [button, ...extra].join('+'), trigger, command, isDrive, use: !isDrive });
+  }
+  return out;
+}
