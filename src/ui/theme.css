@@ -82,3 +82,15 @@ pre.snippet { background: var(--bg); border: 1px solid var(--line); border-radiu
 .list-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
 .list-item:hover, .list-item.sel { background: var(--panel-2); }
 .tag { font-size: 10px; background: var(--accent); border-radius: 4px; padding: 1px 6px; }
+
+/* event rows (Project tab) */
+.evrow { display: grid; grid-template-columns: auto 1fr 46px 92px; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.evrow.off { opacity: .55; }
+.evmain { min-width: 0; }
+.evmain .input { padding: 4px 6px; }
+.evmeta { color: var(--muted); font-size: 10.5px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.evmeta code { font-size: 10px; }
+.keybtn { padding: 6px 4px; font-family: var(--mono); font-weight: 700; text-align: center; }
+select.mode { padding: 4px; font-size: 11px; }
+.legend { display: grid; grid-template-columns: 44px 1fr auto; gap: 4px 8px; align-items: center; font-size: 12px; }
+.legend .on { color: #F5B400; font-weight: 700; }

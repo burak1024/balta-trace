@@ -72,3 +72,7 @@ export const GAMEPAD_INDEX = { a: 0, b: 1, x: 2, y: 3, leftBumper: 4, rightBumpe
 export function buttonIndices(button) {
   return button.split('+').map((b) => GAMEPAD_INDEX[b]).filter((i) => i !== undefined);
 }
+
+// Recording mode for a WPILib trigger method.
+const MODES = { onTrue: 'press', onFalse: 'release', whileTrue: 'hold', toggleOnTrue: 'toggle', whileFalse: 'holdReleased' };
+export const triggerMode = (trigger) => MODES[trigger] || 'press';

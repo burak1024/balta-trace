@@ -13,17 +13,27 @@ Download **`Balta Trace Setup x.y.z.exe`** from Releases and run it. Windows may
 ## How to use
 
 1. **Project tab → Open project folder…** and pick your robot code folder (the one with `build.gradle`).
-   Balta Trace finds `RobotContainer.java` and fills the **Buttons → Events** table from your bindings, e.g.
-   `operator.rightBumper().whileTrue(intake.run())` becomes button **RB (pad 1)** → event **intake**.
+   Every controller binding in `RobotContainer.java` becomes an **event**, for example
+   `operator.rightBumper().whileTrue(intake.run())` becomes event **intake** on **RB (pad 1)**.
+   - Each event works from its **controller button** (Xbox or PS4) **and** from a **keyboard key**. Click the key box and press a key to change it. Backspace clears it.
+   - The **mode comes from your code's trigger**:
+
+     | Trigger in code | Mode | What gets recorded |
+     |---|---|---|
+     | `onTrue` | ● press | one marker where you press |
+     | `onFalse` | ● release | one marker where you let go |
+     | `whileTrue` | ━ hold | **one zone** from press to release (not many markers) |
+     | `toggleOnTrue` | ━ toggle | one zone from a press to the next press |
+     | `whileFalse` | ━ released | one zone from release to the next press |
+
+     State machine tip: a button with `onTrue(setState(INTAKE))` and `onFalse(setState(IDLE))` gives two markers, one at the press and one at the release.
+     A zone becomes a PathPlanner **zoned event marker**: the command starts when the robot enters the zone and is cancelled when it leaves.
    - Drive-only bindings (brake, heading reset, SysId) start unchecked.
-   - Rename events, uncheck buttons, or add buttons by hand. This is saved per project.
+   - **Custom events** (keyboard only) work with no project open, for example with the fake robot.
 2. **Connect.** Put your team number in the top bar (default 10213) and connect the laptop to the robot.
-   The dot turns green when connected, and the status bar shows the robot pose.
-3. **Record tab → ● REC** (or press **R**). Drive the auto routine with the controller.
-   Press mechanism buttons where they should happen. Each press drops a marker. Press **■ STOP** when done.
-   - **No controller, or the buttons don't register?** Use **Manual markers** in the Record tab. While recording,
-     click an event (or press its number key **1–9**) to drop a marker where the robot is now. Add your own event names there.
-     This also works with no project open and with the fake robot.
+   The dot turns green when connected, and the status bar shows the robot pose. Press any controller button once so the app sees the controller.
+3. **Record tab → ● REC** (or press **R**). Drive the auto routine. Press or hold event buttons or keys where they should happen.
+   Points show as dots and zones as thick yellow lines. Press **■ STOP** (or **R**) when done.
 4. **Make path →** smooths the drive into a PathPlanner path. In the **Edit tab** you can drag waypoints and handles,
    insert or delete waypoints, move or rename event markers, and edit rotations and speed limits. `Ctrl+Z` undoes.
 5. **Save.** This writes `src/main/deploy/pathplanner/paths/<name>.path` (and `autos/<name>.auto`). It always asks before overwriting.

@@ -63,3 +63,14 @@ describe('recordingToPath', () => {
     expect(Number.isFinite(p.waypoints[0].nextControl.x)).toBe(true);
   });
 });
+
+describe('zone markers', () => {
+  it('event with endSampleIndex becomes a zoned marker', () => {
+    const p = recordingToPath({ samples: line(51), events: [{ t: 0, name: 'shoot', sampleIndex: 10, endT: 1, endSampleIndex: 40 }] });
+    expect(p.eventMarkers[0]).toEqual({ name: 'shoot', waypointRelativePos: 0.2, endWaypointRelativePos: 0.8, command: { type: 'named', data: { name: 'shoot' } } });
+  });
+  it('zero-length zone collapses to a point marker', () => {
+    const p = recordingToPath({ samples: line(51), events: [{ t: 0, name: 'shoot', sampleIndex: 10, endT: 0, endSampleIndex: 10 }] });
+    expect(p.eventMarkers[0].endWaypointRelativePos).toBeNull();
+  });
+});

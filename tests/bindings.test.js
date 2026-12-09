@@ -55,3 +55,15 @@ describe('buttonIndices', () => {
     expect(buttonIndices('povRight')).toEqual([15]);
   });
 });
+
+import { triggerMode } from '../src/core/bindings.js';
+describe('triggerMode', () => {
+  it('maps WPILib triggers to recording modes', () => {
+    expect(triggerMode('whileTrue')).toBe('hold');
+    expect(triggerMode('onTrue')).toBe('press');
+    expect(triggerMode('onFalse')).toBe('release');
+    expect(triggerMode('toggleOnTrue')).toBe('toggle');
+    expect(triggerMode('whileFalse')).toBe('holdReleased');
+    expect(triggerMode('weird')).toBe('press');
+  });
+});

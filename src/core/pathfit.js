@@ -76,12 +76,17 @@ export function recordingToPath(rec, { eps = 0.15, constraints = {} } = {}) {
     }
   }
 
-  const eventMarkers = ((rec && rec.events) || []).map((e) => ({
-    name: e.name,
-    waypointRelativePos: relPos(map[Math.min(e.sampleIndex, map.length - 1)] ?? 0, kept),
-    endWaypointRelativePos: null,
-    command: { type: 'named', data: { name: e.name } },
-  }));
+  const posOf = (sampleIndex) => relPos(map[Math.min(sampleIndex, map.length - 1)] ?? 0, kept);
+  const eventMarkers = ((rec && rec.events) || []).map((e) => {
+    const start = posOf(e.sampleIndex);
+    const end = e.endSampleIndex != null ? posOf(e.endSampleIndex) : null;
+    return {
+      name: e.name,
+      waypointRelativePos: start,
+      endWaypointRelativePos: end != null && end > start ? end : null, // zone (whileTrue/toggle) or point
+      command: { type: 'named', data: { name: e.name } },
+    };
+  });
 
   return {
     version: '2025.0',

@@ -6,7 +6,7 @@ import { pointOnPath } from '../core/bezier.js';
 import { sanitizeName, makeAuto, namedCommandsSnippet, planSave } from '../core/ppfiles.js';
 import { shiftForInsert, shiftForDelete } from '../core/editops.js';
 import { DEFAULT_CONSTRAINTS } from '../core/pathfit.js';
-import { eventNames } from './record.js';
+import { eventNames } from './events.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
@@ -40,7 +40,13 @@ export function draw(ctx, v) {
   for (const t of p.rotationTargets) ghost(t.waypointRelativePos, t.rotationDegrees);
   ghost(segs(), p.goalEndState.rotation);
   drawPath(ctx, v, p, sel && sel.k ? sel : null);
-  drawMarkers(ctx, v, p.eventMarkers.map((m, idx) => ({ ...pointOnPath(p, m.waypointRelativePos), name: m.name, selected: sel && sel.marker === idx })));
+  for (const [idx, m] of p.eventMarkers.entries()) {
+    if (m.endWaypointRelativePos == null) continue;
+    const pts = [];
+    for (let k = 0; k <= 40; k++) pts.push(pointOnPath(p, m.waypointRelativePos + (m.endWaypointRelativePos - m.waypointRelativePos) * k / 40));
+    drawTrail(ctx, v, pts, sel && sel.marker === idx ? 'rgba(255,255,255,.8)' : 'rgba(245,180,0,.75)', 9);
+  }
+  drawMarkers(ctx, v, p.eventMarkers.map((m, idx) => ({ ...pointOnPath(p, m.waypointRelativePos), name: m.endWaypointRelativePos != null ? `━ ${m.name}` : m.name, selected: sel && sel.marker === idx })));
 }
 
 function hit(pt) {
@@ -112,7 +118,7 @@ function removeWaypoint(i) {
     if (j < last && !w.nextControl) w.nextControl = mid(w.anchor, p.waypoints[j + 1].anchor, 1 / 3);
   });
   const shift = (pos) => shiftForDelete(pos, i, last + 1);
-  p.eventMarkers.forEach((m) => { m.waypointRelativePos = r4(shift(m.waypointRelativePos)); });
+  p.eventMarkers.forEach((m) => { m.waypointRelativePos = r4(shift(m.waypointRelativePos)); if (m.endWaypointRelativePos != null) { m.endWaypointRelativePos = r4(shift(m.endWaypointRelativePos)); if (m.endWaypointRelativePos <= m.waypointRelativePos) m.endWaypointRelativePos = null; } });
   p.rotationTargets = p.rotationTargets.map((t) => ({ ...t, waypointRelativePos: r4(shift(t.waypointRelativePos)) })).filter((t) => t.waypointRelativePos > 0 && t.waypointRelativePos < last);
   sel = null; renderSide();
 }
@@ -128,7 +134,7 @@ function insertWaypointAfter(i) {
   const w = { anchor: { x: r4(c.x), y: r4(c.y) }, prevControl: { x: r4(c.x - tx / L * k), y: r4(c.y - ty / L * k) }, nextControl: { x: r4(c.x + tx / L * k), y: r4(c.y + ty / L * k) }, isLocked: false, linkedName: null };
   p.waypoints.splice(i + 1, 0, w);
   const shift = (pos) => shiftForInsert(pos, i);
-  p.eventMarkers.forEach((m) => { m.waypointRelativePos = r4(shift(m.waypointRelativePos)); });
+  p.eventMarkers.forEach((m) => { m.waypointRelativePos = r4(shift(m.waypointRelativePos)); if (m.endWaypointRelativePos != null) { m.endWaypointRelativePos = r4(shift(m.endWaypointRelativePos)); if (m.endWaypointRelativePos <= m.waypointRelativePos) m.endWaypointRelativePos = null; } });
   p.rotationTargets.forEach((t) => { t.waypointRelativePos = r4(shift(t.waypointRelativePos)); });
   sel = { i: i + 1, k: 'anchor' }; renderSide();
 }
@@ -156,10 +162,11 @@ export function render(el) {
       <div class="row"><button class="btn" id="wIns" ${sel.i >= p.waypoints.length - 1 ? 'disabled' : ''}>Insert after</button><button class="btn" id="wDel">Delete</button></div></div>` : ''}
     ${m ? `<div class="section"><h3>Event marker</h3>
       <div class="field"><label>Event</label><select id="mName">${names.map((n) => `<option ${n === m.name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
-      <div class="field"><label>Position</label><input type="number" step="0.05" min="0" max="${segs()}" id="mPos" value="${esc(m.waypointRelativePos)}"></div>
+      <div class="field"><label>Start</label><input type="number" step="0.05" min="0" max="${segs()}" id="mPos" value="${esc(m.waypointRelativePos)}"></div>
+      <div class="field"><label>End (blank = point)</label><input type="number" step="0.05" min="0" max="${segs()}" id="mEnd" value="${m.endWaypointRelativePos == null ? '' : esc(m.endWaypointRelativePos)}"></div>
       <button class="btn" id="mDel">Delete marker</button></div>` : ''}
     <div class="section"><h3>Event markers (${p.eventMarkers.length})</h3>
-      ${p.eventMarkers.map((mk, i) => `<div class="list-item ${sel && sel.marker === i ? 'sel' : ''}" data-m="${i}"><span>${esc(mk.name)}</span><span class="tag">@ ${esc(mk.waypointRelativePos)}</span></div>`).join('') || '<div class="sub">None</div>'}
+      ${p.eventMarkers.map((mk, i) => `<div class="list-item ${sel && sel.marker === i ? 'sel' : ''}" data-m="${i}"><span>${mk.endWaypointRelativePos != null ? '━' : '●'} ${esc(mk.name)}</span><span class="tag">@ ${esc(mk.waypointRelativePos)}${mk.endWaypointRelativePos != null ? `–${esc(mk.endWaypointRelativePos)}` : ''}</span></div>`).join('') || '<div class="sub">None</div>'}
       <div class="row" style="margin-top:6px"><select class="input" id="addName">${names.map((n) => `<option>${esc(n)}</option>`).join('')}</select><button class="btn" id="addMk" ${names.length ? '' : 'disabled'}>Add</button></div>
     </div>
     <div class="section"><h3>Rotation</h3>
@@ -189,7 +196,13 @@ export function render(el) {
   on('#wDel', 'click', () => removeWaypoint(sel.i));
   on('#wIns', 'click', () => insertWaypointAfter(sel.i));
   on('#mName', 'change', (e) => { snapshot(); m.name = e.target.value; m.command = { type: 'named', data: { name: m.name } }; renderSide(); });
-  on('#mPos', 'change', () => { const v = num('#mPos'); if (Number.isFinite(v)) { snapshot(); m.waypointRelativePos = r4(Math.min(Math.max(v, 0), segs())); renderSide(); } });
+  on('#mPos', 'change', () => { const v = num('#mPos'); if (Number.isFinite(v)) { snapshot(); m.waypointRelativePos = r4(Math.min(Math.max(v, 0), segs())); if (m.endWaypointRelativePos != null && m.endWaypointRelativePos <= m.waypointRelativePos) m.endWaypointRelativePos = null; renderSide(); } });
+  on('#mEnd', 'change', (e) => {
+    snapshot();
+    const v = parseFloat(e.target.value);
+    m.endWaypointRelativePos = Number.isFinite(v) && v > m.waypointRelativePos ? r4(Math.min(v, segs())) : null;
+    renderSide();
+  });
   on('#mDel', 'click', () => removeMarker(sel.marker));
   el.querySelectorAll('[data-m]').forEach((n) => n.addEventListener('click', () => { sel = { marker: +n.dataset.m }; renderSide(); }));
   on('#addMk', 'click', () => {
@@ -265,7 +278,7 @@ function validNumbers(p) {
   const fin = (v) => typeof v === 'number' && Number.isFinite(v);
   const pt = (o) => o === null || (o && fin(o.x) && fin(o.y));
   return p.waypoints.every((w) => w.anchor && pt(w.anchor) && pt(w.prevControl ?? null) && pt(w.nextControl ?? null))
-    && p.eventMarkers.every((m) => typeof m.name === 'string' && fin(m.waypointRelativePos))
+    && p.eventMarkers.every((m) => typeof m.name === 'string' && fin(m.waypointRelativePos) && (m.endWaypointRelativePos == null || fin(m.endWaypointRelativePos)))
     && p.rotationTargets.every((t) => fin(t.waypointRelativePos) && fin(t.rotationDegrees))
     && fin(p.idealStartingState.rotation) && fin(p.goalEndState.rotation)
     && ['maxVelocity', 'maxAcceleration', 'maxAngularVelocity', 'maxAngularAcceleration'].every((k) => fin(p.globalConstraints[k]));

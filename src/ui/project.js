@@ -1,50 +1,52 @@
-// Project tab: open the robot code folder, read bindings, edit the Button -> Event table.
+// Project tab: open the robot code folder, read bindings, and assign each event a controller button + keyboard key + mode.
 import { store, status, renderSide } from './app.js';
-import { parseBindings, parseControllerPorts, BUTTONS } from '../core/bindings.js';
+import { parseBindings, parseControllerPorts, triggerMode } from '../core/bindings.js';
 import { commandToEventName } from '../core/names.js';
+import { keyLabel, isAssignableKey } from '../core/keys.js';
+import { MODE_LABEL, loadCustom, saveCustom, assignDefaultKeys } from './events.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const key = (b) => `${b.controller}:${b.button}`;
+// a row is identified by controller, button and trigger (onTrue and onFalse on one button are two rows)
+const rowKey = (b) => `${b.controller}:${b.button}:${b.trigger}`;
 let message = '';
+let capturing = null; // { kind: 'row'|'custom', index }
 
 function saveMapping() {
   if (!store.project.dir) return;
   const m = {};
-  for (const b of store.project.bindings) m[key(b)] = { event: b.event, use: b.use, manual: !!b.manual, pad: b.pad, command: b.command, trigger: b.trigger };
-  try { localStorage.setItem(`bt.map:${store.project.dir}`, JSON.stringify(m)); } catch { /* ignore */ }
+  for (const b of store.project.bindings) m[rowKey(b)] = { event: b.event, use: b.use, key: b.key || '', mode: b.mode };
+  try { localStorage.setItem(`bt.map2:${store.project.dir}`, JSON.stringify(m)); } catch { /* ignore */ }
 }
-
 function loadMapping(dir) {
-  try { return JSON.parse(localStorage.getItem(`bt.map:${dir}`) || '{}'); } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(`bt.map2:${dir}`) || '{}'); } catch { return {}; }
 }
 
 export async function openProject(dir) {
   store.project = { dir, bindings: [], containerPath: null };
   message = '';
   const containerPath = await window.balta.findFile(dir, 'RobotContainer.java');
-  const saved = loadMapping(dir);
   let bindings = [];
   if (containerPath) {
     const src = (await window.balta.readText(containerPath)) || '';
     const ports = parseControllerPorts(src);
-    const names = [...new Set(parseBindings(src).map((b) => b.controller))];
-    bindings = parseBindings(src).map((b) => ({
+    const parsed = parseBindings(src);
+    const names = [...new Set(parsed.map((b) => b.controller))];
+    bindings = parsed.map((b) => ({
       ...b,
       pad: ports[b.controller] ?? Math.max(0, names.indexOf(b.controller)),
       event: commandToEventName(b.command),
+      mode: triggerMode(b.trigger),
+      key: '',
     }));
-    if (!bindings.length) message = 'No button bindings found in RobotContainer.java — add buttons manually.';
+    if (!bindings.length) message = 'No button bindings found in RobotContainer.java — use custom events below.';
   } else {
-    message = 'RobotContainer.java not found — add buttons manually.';
+    message = 'RobotContainer.java not found — use custom events below.';
   }
-  // re-apply the user's saved edits and manual rows
-  for (const b of bindings) { const s = saved[key(b)]; if (s) { b.event = s.event; b.use = s.use; } }
-  for (const [k, s] of Object.entries(saved)) {
-    if (!s.manual || bindings.some((b) => key(b) === k)) continue;
-    const [controller, button] = k.split(':');
-    bindings.push({ controller, button, trigger: s.trigger || 'onTrue', command: s.command || '', isDrive: false, use: s.use, event: s.event, pad: s.pad || 0, manual: true });
-  }
+  const saved = loadMapping(dir);
+  for (const b of bindings) { const s = saved[rowKey(b)]; if (s) Object.assign(b, { event: s.event, use: s.use, key: s.key, mode: s.mode || b.mode }); }
   store.project = { dir, bindings, containerPath };
+  assignDefaultKeys();
+  saveMapping();
   try { localStorage.setItem('bt.lastProject', dir); } catch { /* ignore */ }
   status(containerPath ? `Loaded ${bindings.length} bindings` : message, !containerPath);
   if (store.tab === 'project') renderSide();
@@ -54,53 +56,119 @@ export function init() {
   let last = null;
   try { last = localStorage.getItem('bt.lastProject'); } catch { /* ignore */ }
   if (last) openProject(last);
+  else assignDefaultKeys();
+  // key capture for the Key buttons
+  window.addEventListener('keydown', (e) => {
+    if (!capturing) return;
+    e.preventDefault(); e.stopPropagation();
+    const target = capturing; capturing = null;
+    let code = e.code;
+    if (code === 'Escape') { renderSide(); return; }
+    if (code === 'Backspace' || code === 'Delete') code = '';
+    else if (!isAssignableKey(code)) { status(`${keyLabel(code)} can't be used (R starts recording)`, true); renderSide(); return; }
+    if (target.kind === 'row') {
+      const row = store.project.bindings[target.index];
+      // every row of the same controller button shares the key
+      for (const b of store.project.bindings) if (b.controller === row.controller && b.button === row.button) b.key = code;
+      saveMapping();
+    } else {
+      const list = loadCustom(); list[target.index].key = code; saveCustom(list);
+    }
+    const clash = clashes(code);
+    status(code ? (clash.length > 1 ? `Key ${keyLabel(code)} is shared by: ${clash.join(', ')}` : `Assigned ${keyLabel(code)}`) : 'Key cleared', clash.length > 1);
+    renderSide();
+  }, true);
 }
+
+function clashes(code) {
+  if (!code) return [];
+  const names = new Set();
+  const groups = new Set();
+  for (const b of store.project.bindings) if (b.use && b.key === code) { groups.add(`${b.controller}:${b.button}`); names.add(b.event); }
+  for (const c of loadCustom()) if (c.key === code) { groups.add(`custom:${c.event}`); names.add(c.event); }
+  return groups.size > 1 ? [...names] : [];
+}
+
+const keyBtn = (code, attrs) => `<button class="btn keybtn" ${attrs}>${capturing && attrs.includes(`"${capturing.kind}:${capturing.index}"`) ? 'Press…' : esc(keyLabel(code))}</button>`;
+const modeSelect = (mode, attrs) => `<select class="input mode" ${attrs}>${Object.entries(MODE_LABEL).map(([m, l]) => `<option value="${m}" ${m === mode ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 
 export function render(el) {
   const p = store.project;
   el.innerHTML = `
     <h2>Robot Project</h2>
-    <p class="sub">Open your robot code folder. Balta Trace reads the controller bindings so the buttons you press while driving become PathPlanner events.</p>
+    <p class="sub">Open your robot code folder. Every controller binding becomes an event: press its <b>controller button</b> or its <b>keyboard key</b> while recording.</p>
     <button class="btn primary block" id="open">${p.dir ? 'Change project…' : 'Open project folder…'}</button>
     ${p.dir ? `<div class="section"><h3>Folder</h3><div class="path">${esc(p.dir)}</div>
       ${p.containerPath ? `<div class="path" style="margin-top:6px">✓ ${esc(p.containerPath.slice(p.dir.length + 1))}</div>` : ''}</div>` : ''}
     ${message ? `<div class="msg">${esc(message)}</div>` : ''}
-    <div class="section"><h3>Buttons → Events</h3><div id="tbl"></div></div>`;
+    <div class="section"><h3>From robot code</h3><div id="tbl"></div></div>
+    <div class="section"><h3>Custom events (keyboard only)</h3><div id="custom"></div></div>
+    <p class="sub">● = one marker. ━ = one zone (the command runs while the robot is inside it). The mode comes from the trigger in your code. Click a key to change it, Backspace clears it.</p>`;
   el.querySelector('#open').addEventListener('click', async () => {
     const r = await window.balta.pickProject();
     if (r) openProject(r.dir);
   });
   renderTable(el.querySelector('#tbl'));
+  renderCustom(el.querySelector('#custom'));
 }
 
 function renderTable(host) {
   const list = store.project.bindings;
   if (!store.project.dir) { host.innerHTML = '<div class="empty">No project open</div>'; return; }
-  host.innerHTML = `
-    <table class="binds"><thead><tr><th>Use</th><th>Button</th><th>Event name</th><th>Command</th></tr></thead><tbody>
-    ${list.map((b, i) => `<tr title="${esc(b.trigger)} → ${esc(b.command)}">
-      <td><input type="checkbox" data-i="${i}" data-f="use" ${b.use ? 'checked' : ''}></td>
-      <td><span class="btnkey ${b.isDrive ? 'drive' : ''}">${esc(b.button)}</span><div style="color:var(--muted);font-size:10px">${esc(b.controller)} · pad ${b.pad}</div></td>
-      <td><input type="text" data-i="${i}" data-f="event" value="${esc(b.event)}"></td>
-      <td class="cmd">${b.manual ? '<i>manual</i>' : esc(b.command)}</td></tr>`).join('')}
-    </tbody></table>
-    <div class="row" style="margin-top:10px">
-      <select class="input" id="addPad" style="width:84px"><option value="0">pad 0</option><option value="1">pad 1</option></select>
-      <select class="input" id="addBtn">${BUTTONS.map((b) => `<option>${b}</option>`).join('')}</select>
-      <button class="btn" id="add">Add</button>
-    </div>
-    <p class="sub" style="margin-top:10px">Drive-only bindings (brake, heading reset, SysId) start unchecked. Checked buttons drop an event marker when pressed during a recording.</p>`;
-  host.querySelectorAll('input[data-f]').forEach((inp) => inp.addEventListener('change', () => {
+  if (!list.length) { host.innerHTML = '<div class="sub">No bindings found.</div>'; return; }
+  host.innerHTML = list.map((b, i) => `
+    <div class="evrow ${b.use ? '' : 'off'}" title="${esc(b.controller)}.${esc(b.button)}().${esc(b.trigger)}(${esc(b.command)})">
+      <input type="checkbox" data-i="${i}" data-f="use" ${b.use ? 'checked' : ''}>
+      <div class="evmain">
+        <input type="text" class="input" data-i="${i}" data-f="event" value="${esc(b.event)}">
+        <div class="evmeta"><span class="btnkey ${b.isDrive ? 'drive' : ''}">${esc(b.button)}</span> ${esc(b.controller)} · pad ${b.pad} · <code>${esc(b.trigger)}</code></div>
+      </div>
+      ${keyBtn(b.key, `data-cap="row:${i}"`)}
+      ${modeSelect(b.mode, `data-i="${i}" data-f="mode"`)}
+    </div>`).join('');
+  host.querySelectorAll('[data-f]').forEach((inp) => inp.addEventListener('change', () => {
     const b = list[+inp.dataset.i];
-    if (inp.dataset.f === 'use') b.use = inp.checked;
+    if (inp.dataset.f === 'use') { b.use = inp.checked; if (b.use) assignDefaultKeys(); renderSide(); }
+    else if (inp.dataset.f === 'mode') b.mode = inp.value;
     else b.event = inp.value.trim().replace(/[^\w -]/g, '') || b.event;
     saveMapping();
   }));
-  host.querySelector('#add').addEventListener('click', () => {
-    const pad = +host.querySelector('#addPad').value, button = host.querySelector('#addBtn').value;
-    const controller = `pad${pad}`;
-    if (list.some((b) => b.pad === pad && b.button === button)) { status('That button is already in the table', true); return; }
-    list.push({ controller, button, trigger: 'onTrue', command: '', isDrive: false, use: true, event: button, pad, manual: true });
-    saveMapping(); renderTable(host);
-  });
+  bindCapture(host);
+}
+
+function renderCustom(host) {
+  const list = loadCustom();
+  host.innerHTML = list.map((c, i) => `
+    <div class="evrow">
+      <button class="btn" data-del="${i}" title="Remove" style="padding:6px 8px">✕</button>
+      <div class="evmain"><input type="text" class="input" data-ci="${i}" data-f="event" value="${esc(c.event)}"></div>
+      ${keyBtn(c.key, `data-cap="custom:${i}"`)}
+      ${modeSelect(c.mode, `data-ci="${i}" data-f="mode"`)}
+    </div>`).join('') + `
+    <div class="row" style="margin-top:8px"><input class="input" id="newEv" placeholder="New event name"><button class="btn" id="addEv">Add</button></div>`;
+  host.querySelectorAll('[data-ci]').forEach((inp) => inp.addEventListener('change', () => {
+    const l = loadCustom(); const c = l[+inp.dataset.ci];
+    if (inp.dataset.f === 'mode') c.mode = inp.value; else c.event = inp.value.trim().replace(/[^\w -]/g, '') || c.event;
+    saveCustom(l);
+  }));
+  host.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => { const l = loadCustom(); l.splice(+b.dataset.del, 1); saveCustom(l); renderSide(); }));
+  const add = () => {
+    const name = host.querySelector('#newEv').value.trim().replace(/[^\w -]/g, '');
+    if (!name) return;
+    const l = loadCustom();
+    if (!l.some((c) => c.event === name)) { l.push({ event: name, mode: 'press', key: '' }); saveCustom(l); assignDefaultKeys(); }
+    renderSide();
+  };
+  host.querySelector('#addEv').addEventListener('click', add);
+  host.querySelector('#newEv').addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+  bindCapture(host);
+}
+
+function bindCapture(host) {
+  host.querySelectorAll('[data-cap]').forEach((b) => b.addEventListener('click', () => {
+    const [kind, index] = b.dataset.cap.split(':');
+    capturing = { kind, index: +index };
+    b.textContent = 'Press…';
+    status('Press a key for this event (Esc cancels, Backspace clears)');
+  }));
 }
