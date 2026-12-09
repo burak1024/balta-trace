@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ws: wss:">
+  <title>Balta Trace</title>
+  <link rel="stylesheet" href="theme.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand"><img src="assets/logo.svg" alt=""><div>Balta Trace<br><small>FRC 10213 · BALTA</small></div></div>
+      <div class="spacer"></div>
+      <div class="conn"><span>Team</span><input id="team" class="team" type="number" min="1" max="99999"><span id="connDot" class="dot"></span><span id="connText">Disconnected</span></div>
+    </header>
+
+    <nav class="rail" id="rail">
+      <button data-tab="project" title="Project"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h6l2 2h10v10H3z"/></svg>Project</button>
+      <button data-tab="record" title="Record"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>Record</button>
+      <button data-tab="edit" title="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18c4-10 8 2 16-12"/><circle cx="4" cy="18" r="2"/><circle cx="20" cy="6" r="2"/></svg>Edit</button>
+      <button data-tab="settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</button>
+    </nav>
+
+    <main class="stage" id="stage">
+      <canvas id="field"></canvas>
+      <div class="hud" id="hud"></div>
+    </main>
+
+    <aside class="side" id="side"></aside>
+
+    <footer class="statusbar">
+      <span id="stProject">No project</span>
+      <span id="stPose">Pose: —</span>
+      <span id="stPad">Controller: —</span>
+      <span class="spacer"></span>
+      <span id="stMsg"></span>
+    </footer>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

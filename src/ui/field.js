@@ -1,0 +1,117 @@
+// Canvas drawing for the field, trails, paths, markers and the robot.
+import { fieldToCanvas } from '../core/geometry.js';
+
+const C = { carpet: '#16191D', grid: '#22272E', line: '#E8E8E8', red: '#E30A17', blue: '#2F6BFF', accent: '#E30A17', text: '#FFFFFF', muted: '#9AA3AD' };
+
+let logoImg = null;
+export function setLogo(img) { logoImg = img; }
+
+export function drawField(ctx, v) {
+  ctx.fillStyle = '#0C0E10';
+  ctx.fillRect(0, 0, v.width, v.height);
+  const a = fieldToCanvas({ x: 0, y: v.fieldH }, v);
+  const w = v.fieldW * v.scale, h = v.fieldH * v.scale;
+  ctx.fillStyle = C.carpet;
+  ctx.fillRect(a.px, a.py, w, h);
+
+  // 1 m grid
+  ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 1; x < v.fieldW; x++) { const p = fieldToCanvas({ x, y: 0 }, v); ctx.moveTo(p.px, a.py); ctx.lineTo(p.px, a.py + h); }
+  for (let y = 1; y < v.fieldH; y++) { const p = fieldToCanvas({ x: 0, y }, v); ctx.moveTo(a.px, p.py); ctx.lineTo(a.px + w, p.py); }
+  ctx.stroke();
+
+  // alliance zones
+  const zone = 4.03 * v.scale;
+  ctx.fillStyle = 'rgba(47,107,255,.10)'; ctx.fillRect(a.px, a.py, zone, h);
+  ctx.fillStyle = 'rgba(227,10,23,.10)'; ctx.fillRect(a.px + w - zone, a.py, zone, h);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = C.blue; ctx.beginPath(); ctx.moveTo(a.px + zone, a.py); ctx.lineTo(a.px + zone, a.py + h); ctx.stroke();
+  ctx.strokeStyle = C.red; ctx.beginPath(); ctx.moveTo(a.px + w - zone, a.py); ctx.lineTo(a.px + w - zone, a.py + h); ctx.stroke();
+  // center line
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; ctx.setLineDash([8, 8]);
+  ctx.beginPath(); ctx.moveTo(a.px + w / 2, a.py); ctx.lineTo(a.px + w / 2, a.py + h); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // watermark
+  if (logoImg && logoImg.complete) {
+    const s = Math.min(w, h) * 0.32;
+    ctx.globalAlpha = 0.06;
+    ctx.drawImage(logoImg, a.px + w / 2 - s / 2, a.py + h / 2 - s / 2, s, s);
+    ctx.globalAlpha = 1;
+  }
+  // border
+  ctx.strokeStyle = C.line; ctx.lineWidth = 2;
+  ctx.strokeRect(a.px, a.py, w, h);
+  // axis labels
+  ctx.fillStyle = C.muted; ctx.font = '11px Segoe UI';
+  for (let x = 0; x <= Math.floor(v.fieldW); x += 2) { const p = fieldToCanvas({ x, y: 0 }, v); ctx.fillText(`${x}m`, p.px + 2, a.py + h + 13); }
+}
+
+export function drawTrail(ctx, v, points, color = C.accent, width = 3) {
+  if (!points || points.length < 2) return;
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.beginPath();
+  points.forEach((pt, i) => { const p = fieldToCanvas(pt, v); i ? ctx.lineTo(p.px, p.py) : ctx.moveTo(p.px, p.py); });
+  ctx.stroke();
+}
+
+export function drawMarkers(ctx, v, markers) {
+  ctx.font = '600 12px Segoe UI';
+  for (const m of markers || []) {
+    const p = fieldToCanvas(m, v);
+    ctx.fillStyle = m.selected ? '#FFFFFF' : '#F5B400';
+    ctx.beginPath(); ctx.arc(p.px, p.py, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#121417'; ctx.lineWidth = 2; ctx.stroke();
+    const label = m.name;
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = 'rgba(18,20,23,.85)'; ctx.fillRect(p.px + 10, p.py - 18, tw + 10, 18);
+    ctx.fillStyle = '#F5B400'; ctx.fillText(label, p.px + 15, p.py - 5);
+  }
+}
+
+export function drawRobot(ctx, v, pose, color = C.accent, size = 0.85) {
+  if (!pose) return;
+  const p = fieldToCanvas(pose, v);
+  const s = size * v.scale;
+  ctx.save();
+  ctx.translate(p.px, p.py);
+  ctx.rotate(-(pose.rotDeg || 0) * Math.PI / 180);
+  ctx.fillStyle = 'rgba(227,10,23,.25)'; ctx.strokeStyle = color; ctx.lineWidth = 2;
+  ctx.fillRect(-s / 2, -s / 2, s, s); ctx.strokeRect(-s / 2, -s / 2, s, s);
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.moveTo(s / 2, 0); ctx.lineTo(s / 2 - s * 0.25, -s * 0.15); ctx.lineTo(s / 2 - s * 0.25, s * 0.15); ctx.fill();
+  ctx.restore();
+}
+
+// Draw a PathPlanner path (cubic Bézier between waypoints) plus handles.
+export function drawPath(ctx, v, path, sel) {
+  if (!path || path.waypoints.length < 2) return;
+  const wps = path.waypoints;
+  ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let i = 0; i < wps.length - 1; i++) {
+    const a = fieldToCanvas(wps[i].anchor, v), b = fieldToCanvas(wps[i].nextControl, v);
+    const c = fieldToCanvas(wps[i + 1].prevControl, v), d = fieldToCanvas(wps[i + 1].anchor, v);
+    if (i === 0) ctx.moveTo(a.px, a.py);
+    ctx.bezierCurveTo(b.px, b.py, c.px, c.py, d.px, d.py);
+  }
+  ctx.stroke();
+  // handles
+  wps.forEach((w, i) => {
+    const a = fieldToCanvas(w.anchor, v);
+    for (const k of ['prevControl', 'nextControl']) {
+      if (!w[k]) continue;
+      const c = fieldToCanvas(w[k], v);
+      ctx.strokeStyle = 'rgba(154,163,173,.6)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(a.px, a.py); ctx.lineTo(c.px, c.py); ctx.stroke();
+      ctx.fillStyle = sel && sel.i === i && sel.k === k ? '#fff' : '#9AA3AD';
+      ctx.beginPath(); ctx.arc(c.px, c.py, 5, 0, Math.PI * 2); ctx.fill();
+    }
+    const first = i === 0, last = i === wps.length - 1;
+    ctx.fillStyle = first ? '#2ECC71' : last ? C.accent : '#FFFFFF';
+    if (sel && sel.i === i && sel.k === 'anchor') ctx.fillStyle = '#F5B400';
+    ctx.beginPath(); ctx.arc(a.px, a.py, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#121417'; ctx.lineWidth = 2; ctx.stroke();
+  });
+}
