@@ -16,6 +16,27 @@ function padStates() {
   return pads.map((p) => p.buttons.map((b) => b.pressed || b.value > 0.5));
 }
 
+// ---- manual markers: on-screen buttons and keys 1-9 (work without a controller or project) ----
+function loadCustom() {
+  try { const v = JSON.parse(localStorage.getItem('bt.customEvents')); if (Array.isArray(v)) return v; } catch { /* ignore */ }
+  return ['Intake', 'Shoot'];
+}
+function saveCustom(list) { try { localStorage.setItem('bt.customEvents', JSON.stringify(list)); } catch { /* ignore */ } }
+
+export function eventNames() {
+  const fromProject = store.project.bindings.filter((b) => b.use && b.event).map((b) => b.event);
+  return [...new Set([...fromProject, ...loadCustom()])];
+}
+
+function markNow(name) {
+  if (!rec || !name) return;
+  rec.mark(performance.now(), name);
+  const pose = store.poseStatus === 'ok' ? store.pose : null;
+  const s = pose || rec.samples[rec.samples.length - 1];
+  if (s) store.liveMarkers.push({ x: s.x, y: s.y, name });
+  status(`Marker: ${name}`);
+}
+
 function activeBindings() {
   return store.project.bindings.filter((b) => b.use && b.event).map((b) => ({ pad: b.pad, buttons: buttonIndices(b.button), name: b.event }));
 }
@@ -57,15 +78,21 @@ export function render(el) {
     <div class="section"><h3>Checklist</h3>
       <div>${store.conn === 'connected' ? '✅' : '⬜'} Robot connected</div>
       <div>${ready ? '✅' : '⬜'} Pose data on <code>${esc(store.settings.poseTopic)}</code></div>
-      <div>${store.padConnected ? '✅' : '⚠️'} ${store.padConnected ? 'Controller found' : 'No controller — path only, no markers'}</div>
-      <div>${used.length ? '✅' : '⚠️'} ${used.length} event button${used.length === 1 ? '' : 's'} active</div>
+      <div>${store.padConnected ? '✅' : '⚠️'} ${store.padConnected ? 'Controller found' : 'No controller — press any button on it once, or use manual markers below'}</div>
+      <div>${used.length ? '✅' : '⚠️'} ${used.length} controller event button${used.length === 1 ? '' : 's'} active${used.length ? '' : ' (open a project in the Project tab)'}</div>
     </div>
     <div class="section">
       <button class="btn primary block big" id="recBtn" ${!rec && !ready ? 'disabled' : ''}>${rec ? '■ STOP' : '● REC'}</button>
       <p class="sub" style="margin-top:6px">Shortcut: <span class="btnkey">R</span></p>
     </div>
+    <div class="section"><h3>Manual markers</h3>
+      <p class="sub">While recording, click an event or press its number key to drop a marker where the robot is now.</p>
+      <div id="manual" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+      <div class="row" style="margin-top:8px"><input class="input" id="newEv" placeholder="New event name"><button class="btn" id="addEv">Add</button></div>
+    </div>
     <div id="result"></div>`;
   el.querySelector('#recBtn').addEventListener('click', toggle);
+  renderManual(el);
   const res = el.querySelector('#result');
   if (last && !rec) {
     const secs = last.samples.length ? (last.samples[last.samples.length - 1].t / 1000).toFixed(1) : '0';
@@ -76,6 +103,29 @@ export function render(el) {
     res.querySelector('#mk').addEventListener('click', makePath);
     res.querySelector('#discard').addEventListener('click', () => { last = null; store.liveTrail = []; store.liveMarkers = []; renderSide(); });
   }
+}
+
+function renderManual(el) {
+  const host = el.querySelector('#manual');
+  const names = eventNames();
+  const custom = loadCustom();
+  host.innerHTML = names.map((n, i) => `<span class="row" style="gap:0">
+      <button class="btn" data-ev="${i}" style="${rec ? 'border-color:var(--accent)' : ''}">${i < 9 ? `<span class="btnkey">${i + 1}</span> ` : ''}${esc(n)}</button>
+      ${custom.includes(n) && !rec ? `<button class="btn" data-del="${esc(n)}" title="Remove" style="padding:8px 8px">✕</button>` : ''}</span>`).join('')
+    || '<div class="sub">No events yet — add one below.</div>';
+  host.querySelectorAll('[data-ev]').forEach((b) => b.addEventListener('click', () => {
+    if (rec) markNow(names[+b.dataset.ev]); else status('Start recording first (● REC), then click an event', true);
+  }));
+  host.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => { saveCustom(loadCustom().filter((n) => n !== b.dataset.del)); renderSide(); }));
+  const add = () => {
+    const name = el.querySelector('#newEv').value.trim().replace(/[^\w -]/g, '');
+    if (!name) return;
+    const list = loadCustom();
+    if (!list.includes(name)) { list.push(name); saveCustom(list); }
+    renderSide();
+  };
+  el.querySelector('#addEv').addEventListener('click', add);
+  el.querySelector('#newEv').addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
 }
 
 function toggle() {
@@ -95,7 +145,9 @@ function makePath() {
 }
 
 export function key(e) {
-  if (e.key === 'r' || e.key === 'R') { if (e.target.tagName !== 'INPUT') toggle(); }
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key === 'r' || e.key === 'R') toggle();
+  else if (rec && /^[1-9]$/.test(e.key)) markNow(eventNames()[+e.key - 1]);
 }
 
 let lastReady = null;

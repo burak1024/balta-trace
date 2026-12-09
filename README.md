@@ -21,6 +21,9 @@ Download **`Balta Trace Setup x.y.z.exe`** from Releases and run it. Windows may
    The dot turns green when connected, and the status bar shows the robot pose.
 3. **Record tab → ● REC** (or press **R**). Drive the auto routine with the controller.
    Press mechanism buttons where they should happen. Each press drops a marker. Press **■ STOP** when done.
+   - **No controller, or the buttons don't register?** Use **Manual markers** in the Record tab. While recording,
+     click an event (or press its number key **1–9**) to drop a marker where the robot is now. Add your own event names there.
+     This also works with no project open and with the fake robot.
 4. **Make path →** smooths the drive into a PathPlanner path. In the **Edit tab** you can drag waypoints and handles,
    insert or delete waypoints, move or rename event markers, and edit rotations and speed limits. `Ctrl+Z` undoes.
 5. **Save.** This writes `src/main/deploy/pathplanner/paths/<name>.path` (and `autos/<name>.auto`). It always asks before overwriting.

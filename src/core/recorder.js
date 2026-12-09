@@ -25,5 +25,11 @@ export class Recorder {
     }
   }
 
+  // Manual marker (on-screen button or keyboard): event at the newest sample.
+  mark(t, name) {
+    if (!this.running) return;
+    this.events.push({ t: t - this.t0, name, sampleIndex: Math.max(0, this.samples.length - 1) });
+  }
+
   stop() { this.running = false; return { samples: this.samples, events: this.events }; }
 }

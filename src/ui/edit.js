@@ -6,6 +6,7 @@ import { pointOnPath } from '../core/bezier.js';
 import { sanitizeName, makeAuto, namedCommandsSnippet, planSave } from '../core/ppfiles.js';
 import { shiftForInsert, shiftForDelete } from '../core/editops.js';
 import { DEFAULT_CONSTRAINTS } from '../core/pathfit.js';
+import { eventNames } from './record.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
@@ -142,7 +143,7 @@ export function render(el) {
     listExisting(el.querySelector('#existing'));
     return;
   }
-  const names = [...new Set([...store.project.bindings.filter((b) => b.use).map((b) => b.event), ...p.eventMarkers.map((m) => m.name)])];
+  const names = [...new Set([...eventNames(), ...p.eventMarkers.map((m) => m.name)])];
   const gc = p.globalConstraints;
   const w = sel && sel.k ? p.waypoints[sel.i] : null;
   const m = sel && sel.marker !== undefined ? p.eventMarkers[sel.marker] : null;

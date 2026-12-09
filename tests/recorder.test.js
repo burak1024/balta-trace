@@ -53,3 +53,19 @@ describe('Recorder', () => {
     expect(r.stop().events).toEqual([]);
   });
 });
+
+describe('Recorder.mark (manual markers)', () => {
+  it('adds an event at the latest sample', () => {
+    const r = new Recorder({ bindings: [] });
+    r.start(100);
+    r.sample(100, { x: 0, y: 0, rotDeg: 0 }, null);
+    r.sample(120, { x: 1, y: 0, rotDeg: 0 }, null);
+    r.mark(130, 'Shoot');
+    expect(r.stop().events).toEqual([{ t: 30, name: 'Shoot', sampleIndex: 1 }]);
+  });
+  it('ignored when not recording', () => {
+    const r = new Recorder();
+    r.mark(0, 'x');
+    expect(r.events).toEqual([]);
+  });
+});
