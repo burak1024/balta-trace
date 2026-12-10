@@ -149,8 +149,8 @@ AppImages need FUSE; on Ubuntu install it with `sudo apt install libfuse2t64` (`
 npm install
 npm start          # run the app
 npm test           # unit tests (Vitest)
-npm run dist        # Windows installer
-npm run dist:linux  # Linux AppImage (needs Linux or WSL)       # build the Windows installer into dist/
+npm run dist        # Windows installer into dist/
+npm run dist:linux  # Linux AppImage into dist/ (run on Linux or WSL)
 ```
 
 > If `npm run dist` fails with an NSIS "could not open file" error, the folder path is too long for Windows.
