@@ -8,7 +8,9 @@ import { SPAWN_MODES } from '../core/spawn.js';
 import { CHANGEABLE_BUTTONS } from '../core/rewrite.js';
 import { showOverlay, hideOverlay } from './overlay.js';
 import { canvasToField } from '../core/geometry.js';
-import { currentSpawn, sendSpawn } from './robot.js';
+import { currentSpawn, sendSpawn, robotDims } from './robot.js';
+import { checkSize } from '../core/robotsize.js';
+import { TRENCH_CLEARANCE_CM } from '../core/zones.js';
 import { commandToEventName } from '../core/names.js';
 import { keyLabel, isAssignableKey, inputLabel, buttonLabel, padInputId, isPadInput } from '../core/keys.js';
 import { MODE_LABEL, loadCustom, saveCustom, assignDefaultKeys } from './events.js';
@@ -138,6 +140,7 @@ export function render(el) {
     <div class="section"><h3>Robot code</h3><div class="path">${esc(pr.robotDir || 'none')}</div>
       ${store.project.containerPath ? `<div class="path" style="margin-top:6px">✓ ${esc(store.project.containerPath.slice((pr.robotDir || '').length + 1))}</div>` : ''}
       <div class="row" style="margin-top:6px"><button class="btn" id="rescan">Rescan</button><button class="btn" id="open">Change folder…</button></div></div>
+    <div class="section"><h3>Robot</h3><div id="robotSize"></div></div>
     <div class="section"><h3>Drive sticks (swerve)</h3><div class="sub">${esc(describeSticks(pr.sticks, padName))}</div></div>
     <div class="section"><h3>Practice robot</h3><p class="sub">No robot? Start a fake swerve robot on this computer and drive it with your controller.</p><div id="practice"></div><div id="spawn"></div></div>
     ${message ? `<div class="msg">${esc(message)}</div>` : ''}
@@ -152,6 +155,7 @@ export function render(el) {
     if (r) { pr.robotDir = r.dir; saveProj(); loadRobot(); }
   });
   renderCheckup(el.querySelector('#checkup'));
+  renderRobotSize(el.querySelector('#robotSize'));
   renderPractice(el.querySelector('#practice'));
   renderSpawn(el.querySelector('#spawn'));
   renderEvents(el.querySelector('#tbl'), el.querySelector('#custom'));
@@ -181,6 +185,42 @@ async function renderPractice(host) {
     }
     status('Practice robot stopped — connecting to the real robot (team number)');
     renderSide();
+  });
+}
+
+// ---- robot size (Project → Robot) ----
+function renderRobotSize(host) {
+  const pr = store.proj, s = robotDims(), pp = store.robot && store.robot.ppSettings;
+  const fromPp = pp && +pp.robotWidth > 0 ? `${Math.round(pp.robotWidth * 1000) / 10} × ${Math.round(pp.robotLength * 1000) / 10} cm` : null;
+  const typed = (k) => (pr[k] != null && pr[k] !== '' ? esc(pr[k]) : '');
+  const ppDiffers = pp && +pp.robotWidth > 0 && (Math.abs(pp.robotWidth * 100 - s.widthCm) > 0.5 || Math.abs(pp.robotLength * 100 - s.lengthCm) > 0.5);
+  host.innerHTML = `
+    <div class="sizegrid">
+      <label for="rsW">Width</label><input class="input" id="rsW" type="number" step="0.5" min="30" max="200" value="${typed('robotWidthCm')}" placeholder="${s.widthCm}"><span>cm</span>
+      <label for="rsL">Length</label><input class="input" id="rsL" type="number" step="0.5" min="30" max="200" value="${typed('robotLengthCm')}" placeholder="${s.lengthCm}"><span>cm</span>
+      <label for="rsH">Height</label><input class="input" id="rsH" type="number" step="0.5" min="10" max="250" value="${typed('robotHeightCm')}" placeholder="tallest point"><span>cm</span>
+    </div>
+    <p class="sub">Width and length with bumpers. Height at the tallest point, with everything that sticks up. ${s.source === 'pathplanner' ? `Empty boxes use PathPlanner's settings.json (${esc(fromPp)}).` : s.source === 'default' ? 'Empty boxes use 90 × 90 cm.' : ''}</p>
+    <p class="sub">Used for the walls, <b>Drive there</b> routes, the path checks, <code>navgrid.json</code>, and whether the robot fits under the TRENCH (${TRENCH_CLEARANCE_CM} cm) and the TOWER supports (72 cm).${s.heightCm ? ` Your robot ${s.heightCm < TRENCH_CLEARANCE_CM ? 'fits under the TRENCH' : s.heightCm <= 72.1 ? "doesn't fit under the TRENCH but fits under the TOWER" : "doesn't fit under the TRENCH or the TOWER"}.` : ''}</p>
+    ${ppDiffers && store.robot && store.robot.deployDir ? `<div class="row"><button class="btn" id="rsPp" title="Write robotWidth and robotLength into deploy/pathplanner/settings.json">Save size to PathPlanner settings.json</button></div>` : ''}`;
+  for (const [id, key, kind] of [['rsW', 'robotWidthCm', 'width'], ['rsL', 'robotLengthCm', 'length'], ['rsH', 'robotHeightCm', 'height']]) {
+    const inp = host.querySelector('#' + id);
+    inp.addEventListener('change', () => {
+      const raw = inp.value.trim(), err = checkSize(kind, raw);
+      if (err) { status(err, true); inp.value = typed(key); return; }
+      pr[key] = raw === '' ? null : +raw;
+      saveProj(); status(raw === '' ? `Robot ${kind} cleared` : `Robot ${kind}: ${+raw} cm`); renderSide();
+    });
+  }
+  const b = host.querySelector('#rsPp');
+  if (b) b.addEventListener('click', async () => {
+    const plan = await window.balta.writePpSize(store.project.dir, s.widthCm, s.lengthCm, false);
+    if (plan.error) { status(plan.error, true); return; }
+    const msg = `Write the robot size into deploy/pathplanner/settings.json?\n\nNow: ${plan.old.w * 100} × ${plan.old.l * 100} cm\nNew: ${s.widthCm} × ${s.lengthCm} cm\n\nOnly robotWidth and robotLength change. The PathPlanner app shows the robot with this size.`;
+    if (!(await window.balta.confirm(msg))) return;
+    const r = await window.balta.writePpSize(store.project.dir, s.widthCm, s.lengthCm, true);
+    if (r.error) { status(`Could not write settings.json: ${r.error}`, true); return; }
+    store.robot.ppSettings = r.settings; status('Saved the robot size to PathPlanner settings.json'); renderSide();
   });
 }
 

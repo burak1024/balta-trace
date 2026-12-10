@@ -259,6 +259,20 @@ ipcMain.handle('writeNavgrid', async (_e, dir, text, apply) => {
   } catch (err) { return { error: err.message }; }
 });
 
+// Robot width/length (cm) into PathPlanner's settings.json; nothing else in it changes. apply=false only reads.
+ipcMain.handle('writePpSize', async (_e, dir, widthCm, lengthCm, apply) => {
+  try {
+    const w = +widthCm, l = +lengthCm;
+    if (!(w >= 30 && w <= 200 && l >= 30 && l <= 200)) return { error: 'Size must be between 30 and 200 cm' };
+    const file = path.join(path.resolve(String(dir)), 'src', 'main', 'deploy', 'pathplanner', 'settings.json');
+    const s = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const old = { w: s.robotWidth, l: s.robotLength };
+    const next = { ...s, robotWidth: Math.round(w * 10) / 1000, robotLength: Math.round(l * 10) / 1000 };
+    if (apply) fs.writeFileSync(file, JSON.stringify(next, null, 2));
+    return { ok: true, old, settings: next };
+  } catch (err) { return { error: err.code === 'ENOENT' ? 'No deploy/pathplanner/settings.json in the robot code' : err.message }; }
+});
+
 ipcMain.handle('writeRobotContainer', async (e, dir, text) => {
   if (!dir || !fs.statSync(dir).isDirectory()) throw new Error('Robot folder not found');
   const jr = fs.existsSync(path.join(dir, 'src', 'main', 'java')) ? path.join(dir, 'src', 'main', 'java') : dir;

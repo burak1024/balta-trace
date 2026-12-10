@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('balta', {
   changeCodeButton: (req) => ipcRenderer.invoke('changeCodeButton', req),
   deletePath: (dir, name, apply) => ipcRenderer.invoke('deletePath', dir, name, apply),
   writeNavgrid: (dir, text, apply) => ipcRenderer.invoke('writeNavgrid', dir, text, apply),
+  writePpSize: (dir, widthCm, lengthCm, apply) => ipcRenderer.invoke('writePpSize', dir, widthCm, lengthCm, apply),
   copyText: (text) => ipcRenderer.invoke('copyText', text),
   startFakeRobot: () => ipcRenderer.invoke('startFakeRobot'),
   stopFakeRobot: () => ipcRenderer.invoke('stopFakeRobot'),

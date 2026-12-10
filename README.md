@@ -114,13 +114,17 @@ The practice robot does both by itself. A real robot or the WPILib simulator nee
 
 It talks over NetworkTables: `/BaltaTrace/Target` (x, y, heading°), `/BaltaTrace/Request` and `/BaltaTrace/Status`.
 
+## Robot size
+
+**Project → Robot**: the robot's **width** and **length** with bumpers, and its **height** at the tallest point (cm). Empty boxes use the size in PathPlanner's `deploy/pathplanner/settings.json`, else 90 × 90 cm. The walls, **Drive there** routes, path checks and `navgrid.json` use the longer side, and the height decides whether the robot fits under the TRENCH (56.5 cm) and the TOWER supports (72 cm). **Save size to PathPlanner settings.json** writes the width and length there too (only those two values; it asks first).
+
 ## Trench & bump (2026 REBUILT)
 
 On the 2026 fields the Record and Edit tabs draw the **TRENCH** (purple) and **BUMP** (amber) areas, and **Edit → Trench & bump** checks the path:
 
 | | Size (Game Manual 5.5 / 5.6) | What Balta Trace checks |
 |---|---|---|
-| TRENCH | opening **56.5 cm (22.25 in) tall**, 1.28 m wide | Robot height (set it once per project): too tall is an error. Enter it straight. |
+| TRENCH | opening **56.5 cm (22.25 in) tall**, 1.28 m wide | Robot height (Project → Robot): too tall is an error. Enter it straight. |
 | BUMP | **16.5 cm tall**, 15° ramps, 1.85 m wide | Cross straight along the field, don't turn on it, don't run shooting events on it, and slow down: **Slow down here** adds a PathPlanner constraint zone at 1.5 m/s. |
 
 The positions across the field are approximate (the HUB width is assumed); the sizes are from the manual.

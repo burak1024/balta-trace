@@ -200,3 +200,8 @@ select.mode { padding: 4px; font-size: 11px; }
 .zw .btn { margin-top: 4px; padding: 3px 8px; font-size: 11px; }
 .tag.ally.red { background: #C62828; }
 .tag.ally.blue { background: #2F6BFF; }
+
+/* Project → Robot size */
+.sizegrid { display: grid; grid-template-columns: 70px 1fr 24px; gap: 6px 8px; align-items: center; margin-bottom: 6px; }
+.sizegrid label { color: var(--muted); font-size: 13px; }
+.sizegrid span { color: var(--muted); font-size: 12px; }
