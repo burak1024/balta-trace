@@ -6,9 +6,12 @@ import * as recordPanel from './record.js';
 import * as editPanel from './edit.js';
 import * as settingsPanel from './settings.js';
 import * as robot from './robot.js';
+import * as checkup from './checkup.js';
+import { bootProjects, showProjectsHome } from './projects.js';
+import { showTutorial } from './tutorial.js';
 
 const PANELS = { project: projectPanel, record: recordPanel, edit: editPanel, settings: settingsPanel };
-const MODULES = [robot, ...Object.values(PANELS)]; // robot first so panels see fresh pose
+const MODULES = [robot, ...Object.values(PANELS), checkup]; // robot first so panels see fresh pose
 
 function loadSettings() {
   const d = { team: 10213, address: '', poseTopic: '/DriveState/Pose', eps: 0.15, maxVelocity: 3.0, maxAcceleration: 3.0, maxAngularVelocity: 540, maxAngularAcceleration: 720 };
@@ -20,6 +23,10 @@ export const store = {
   view: null,
   settings: loadSettings(),
   project: { dir: null, bindings: [], containerPath: null },
+  proj: null,      // open Balta Trace project (projects.js)
+  robot: null,     // scan of its robot code folder
+  codeSticks: null,
+  fakeRobot: false,
   conn: 'disconnected',
   poseStatus: 'stale',
   pose: null,
@@ -56,14 +63,19 @@ export function showTab(tab) {
   renderSide();
 }
 
+export const afterRender = [];
 export function renderSide() {
   const side = $('side');
+  const y = side.scrollTop;
   side.innerHTML = '';
   PANELS[store.tab].render(side);
+  side.scrollTop = y;
+  for (const fn of afterRender) fn();
 }
 
 export function refreshStatus() {
-  $('stProject').textContent = store.project.dir ? `Project: ${store.project.dir}` : 'No project';
+  $('stProject').textContent = store.proj ? `Project: ${store.proj.name}` : 'No project';
+  $('projBtn').textContent = store.proj ? store.proj.name : 'Projects';
   const pose = store.pose;
   const poseEl = $('stPose');
   if (store.poseStatus === 'ok' && pose) {
@@ -73,7 +85,7 @@ export function refreshStatus() {
     poseEl.textContent = store.conn === 'connected' ? `No pose data on ${store.settings.poseTopic}` : 'Pose: —';
     poseEl.className = store.conn === 'connected' ? 'warn' : '';
   }
-  $('stPad').textContent = store.padConnected ? 'Controller: connected' : 'No controller';
+  $('stPad').textContent = (store.padConnected ? 'Controller: connected' : 'No controller') + (store.fakeRobot ? ' · driving practice robot' : '');
   const dot = $('connDot');
   dot.className = `dot ${store.conn}`;
   $('connText').textContent = { connected: 'Connected', connecting: 'Connecting…', disconnected: 'Disconnected' }[store.conn];
@@ -126,5 +138,10 @@ for (const b of document.querySelectorAll('#rail button')) b.addEventListener('c
 new ResizeObserver(resize).observe(canvas.parentElement);
 resize();
 for (const p of MODULES) if (p.init) p.init();
+$('projBtn').addEventListener('click', showProjectsHome);
+$('helpBtn').addEventListener('click', () => showTutorial());
 showTab('project');
 requestAnimationFrame(frame);
+let tutDone = false;
+try { tutDone = !!localStorage.getItem('bt.tutorialDone'); } catch { /* ignore */ }
+if (tutDone) bootProjects(); else showTutorial();

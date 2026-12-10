@@ -12,14 +12,16 @@ export const MODE_LABEL = {
 };
 export const isZoneMode = (m) => m === 'hold' || m === 'toggle' || m === 'holdReleased';
 
+// Custom events live in the open project (store.proj.custom).
 export function loadCustom() {
-  try {
-    const v = JSON.parse(localStorage.getItem('bt.customEvents'));
-    if (Array.isArray(v)) return v.map((e) => (typeof e === 'string' ? { event: e, mode: 'press', key: '' } : e));
-  } catch { /* ignore */ }
-  return [{ event: 'Intake', mode: 'hold', key: '' }, { event: 'Shoot', mode: 'press', key: '' }];
+  const v = store.proj && store.proj.custom;
+  return Array.isArray(v) ? v.map((e) => (typeof e === 'string' ? { event: e, mode: 'press', key: '' } : { ...e })) : [];
 }
-export function saveCustom(list) { try { localStorage.setItem('bt.customEvents', JSON.stringify(list)); } catch { /* ignore */ } }
+export function saveCustom(list) {
+  if (!store.proj) return;
+  store.proj.custom = list;
+  import('./projects.js').then((m) => m.saveProj());
+}
 
 // Give every used row / custom event without a key the next free key. Rows of the same controller button share a key.
 export function assignDefaultKeys() {

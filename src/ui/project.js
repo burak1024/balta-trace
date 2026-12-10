@@ -1,6 +1,9 @@
 // Project tab: open the robot code folder, read bindings, and assign each event a controller button + keyboard key + mode.
 import { store, status, renderSide } from './app.js';
-import { parseBindings, parseControllerPorts, triggerMode } from '../core/bindings.js';
+import { parseBindings, parseControllerPorts, triggerMode, parseSticks } from '../core/bindings.js';
+import { saveProj, showProjectsHome } from './projects.js';
+import { renderCheckup } from './checkup.js';
+import { describeSticks } from '../core/sticks.js';
 import { commandToEventName } from '../core/names.js';
 import { keyLabel, isAssignableKey, inputLabel, buttonLabel, padInputId, isPadInput } from '../core/keys.js';
 import { MODE_LABEL, loadCustom, saveCustom, assignDefaultKeys } from './events.js';
@@ -12,22 +15,29 @@ let message = '';
 let capturing = null; // { kind: 'row'|'custom', index }
 
 function saveMapping() {
-  if (!store.project.dir) return;
+  if (!store.proj) return;
   const m = {};
   for (const b of store.project.bindings) m[rowKey(b)] = { event: b.event, use: b.use, key: b.key || '', mode: b.mode };
-  try { localStorage.setItem(`bt.map2:${store.project.dir}`, JSON.stringify(m)); } catch { /* ignore */ }
+  store.proj.mapping = m;
+  saveProj();
 }
-function loadMapping(dir) {
-  try { return JSON.parse(localStorage.getItem(`bt.map2:${dir}`) || '{}'); } catch { return {}; }
-}
+const loadMapping = () => (store.proj && store.proj.mapping) || {};
 
-export async function openProject(dir) {
-  store.project = { dir, bindings: [], containerPath: null };
+// Scan the open project's robot folder: bindings, sticks, files the checkup needs.
+export async function loadRobot() {
+  const dir = store.proj && store.proj.robotDir;
+  store.robot = dir ? await window.balta.scanRobot(dir) : { robotDir: null, robotDirExists: false };
+  store.project = { dir: store.robot.robotDirExists ? dir : null, bindings: [], containerPath: null };
   message = '';
-  const containerPath = await window.balta.findFile(dir, 'RobotContainer.java');
+  const containerPath = store.robot.containerPath || null;
   let bindings = [];
+  store.codeSticks = null;
   if (containerPath) {
-    const src = (await window.balta.readText(containerPath)) || '';
+    const src = store.robot.containerSrc || '';
+    const sticks = parseSticks(src);
+    const portsAll = parseControllerPorts(src);
+    if (sticks.drive && sticks.rotate) store.codeSticks = { drive: { pad: portsAll[sticks.drive.controller] ?? 0, stick: sticks.drive.stick }, rotate: { pad: portsAll[sticks.rotate.controller] ?? 0, axis: sticks.rotate.axis } };
+    if (/CommandPS[45]Controller/.test(src) && store.proj && !store.proj.controllerTypeSet) store.proj.controllerType = 'ps4';
     const ports = parseControllerPorts(src);
     const parsed = parseBindings(src);
     const names = [...new Set(parsed.map((b) => b.controller))];
@@ -39,24 +49,19 @@ export async function openProject(dir) {
       key: '',
     }));
     if (!bindings.length) message = 'No button bindings found in RobotContainer.java — use custom events below.';
-  } else {
-    message = 'RobotContainer.java not found — use custom events below.';
+  } else if (dir) {
+    message = 'RobotContainer.java not found — see Checkup.';
   }
-  const saved = loadMapping(dir);
+  const saved = loadMapping();
   for (const b of bindings) { const s = saved[rowKey(b)]; if (s) Object.assign(b, { event: s.event, use: s.use, key: s.key, mode: s.mode || b.mode }); }
-  store.project = { dir, bindings, containerPath };
+  store.project = { dir: store.project.dir, bindings, containerPath };
   assignDefaultKeys();
   saveMapping();
-  try { localStorage.setItem('bt.lastProject', dir); } catch { /* ignore */ }
-  status(containerPath ? `Loaded ${bindings.length} bindings` : message, !containerPath);
-  if (store.tab === 'project') renderSide();
+  status(containerPath ? `${store.proj.name}: ${bindings.length} bindings from RobotContainer.java` : (message || store.proj.name), !containerPath);
+  renderSide();
 }
 
 export function init() {
-  let last = null;
-  try { last = localStorage.getItem('bt.lastProject'); } catch { /* ignore */ }
-  if (last) openProject(last);
-  else assignDefaultKeys();
   // key capture for the Key buttons
   window.addEventListener('keydown', (e) => {
     if (!capturing) return;
@@ -114,28 +119,77 @@ const keyBtn = (code, attrs) => `<button class="btn keybtn" ${attrs}>${capturing
 const modeSelect = (mode, attrs) => `<select class="input mode" ${attrs}>${Object.entries(MODE_LABEL).map(([m, l]) => `<option value="${m}" ${m === mode ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 
 export function render(el) {
-  const p = store.project;
+  const pr = store.proj;
+  if (!pr) { el.innerHTML = '<h2>No project</h2><button class="btn primary block" id="pj">Open projects…</button>'; el.querySelector('#pj').addEventListener('click', showProjectsHome); return; }
+  const padName = (p) => (p === 0 ? 'driver' : p === 1 ? 'operator' : `pad ${p}`);
   el.innerHTML = `
-    <h2>Robot Project</h2>
-    <p class="sub">Open your robot code folder. Every controller binding becomes an event. Each one also gets an extra input: a <b>keyboard key</b> or <b>any PS4/Xbox button</b>.</p>
-    <button class="btn primary block" id="open">${p.dir ? 'Change project…' : 'Open project folder…'}</button>
-    ${p.dir ? `<div class="section"><h3>Folder</h3><div class="path">${esc(p.dir)}</div>
-      ${p.containerPath ? `<div class="path" style="margin-top:6px">✓ ${esc(p.containerPath.slice(p.dir.length + 1))}</div>` : ''}</div>` : ''}
+    <div class="projhead"><div><h2>${esc(pr.name)}</h2><p class="sub">${pr.controllerType === 'ps4' ? 'PS4' : 'Xbox'} controller · <a href="#" id="pj">switch project</a></p></div>
+      <button class="btn" id="setup" title="Run setup again">Setup</button></div>
+    <div class="section"><h3>Checkup</h3><div id="checkup"></div></div>
+    <div class="section"><h3>Robot code</h3><div class="path">${esc(pr.robotDir || 'none')}</div>
+      ${store.project.containerPath ? `<div class="path" style="margin-top:6px">✓ ${esc(store.project.containerPath.slice((pr.robotDir || '').length + 1))}</div>` : ''}
+      <div class="row" style="margin-top:6px"><button class="btn" id="rescan">Rescan</button><button class="btn" id="open">Change folder…</button></div></div>
+    <div class="section"><h3>Drive sticks (swerve)</h3><div class="sub">${esc(describeSticks(pr.sticks, padName))}</div></div>
+    <div class="section"><h3>Practice robot</h3><p class="sub">No robot? Start a fake swerve robot on this computer and drive it with your controller.</p><div id="practice"></div></div>
     ${message ? `<div class="msg">${esc(message)}</div>` : ''}
     <div class="section"><h3>From robot code</h3><div id="tbl"></div></div>
     <div class="section"><h3>Custom events</h3><div id="custom"></div></div>
     <p class="sub">● = one marker. ━ = one zone (the command runs while the robot is inside it). The mode comes from the trigger in your code. Click the input box, then press a key or a controller button. Backspace clears it.</p>`;
+  el.querySelector('#pj').addEventListener('click', (e) => { e.preventDefault(); showProjectsHome(); });
+  el.querySelector('#setup').addEventListener('click', async () => { const { openWizard } = await import('./wizard.js'); openWizard(1); });
+  el.querySelector('#rescan').addEventListener('click', () => loadRobot());
   el.querySelector('#open').addEventListener('click', async () => {
     const r = await window.balta.pickProject();
-    if (r) openProject(r.dir);
+    if (r) { pr.robotDir = r.dir; saveProj(); loadRobot(); }
   });
-  renderTable(el.querySelector('#tbl'));
-  renderCustom(el.querySelector('#custom'));
+  renderCheckup(el.querySelector('#checkup'));
+  renderPractice(el.querySelector('#practice'));
+  renderEvents(el.querySelector('#tbl'), el.querySelector('#custom'));
+}
+
+export function renderEvents(tbl, custom) {
+  renderTable(tbl);
+  renderCustom(custom);
+}
+
+async function renderPractice(host) {
+  const running = await window.balta.fakeRobotRunning();
+  const local = (store.settings.address || '').trim().startsWith('localhost');
+  host.innerHTML = running || (local && store.fakeRobot)
+    ? `<div class="row"><span>🟢 Practice robot running${store.fakeRobot ? ' — drive with your sticks' : ''}</span><span class="spacer"></span>${running ? '<button class="btn" id="stopFake">Stop</button>' : ''}</div>`
+    : '<button class="btn block" id="startFake">▶ Start practice robot</button>';
+  const s = host.querySelector('#startFake');
+  if (s) s.addEventListener('click', startPractice);
+  const t = host.querySelector('#stopFake');
+  if (t) t.addEventListener('click', async () => {
+    await window.balta.stopFakeRobot();
+    // back to the real robot (address from the team number)
+    if ((store.settings.address || '').trim().startsWith('localhost')) {
+      store.settings.address = '';
+      const { saveSettings } = await import('./app.js'); saveSettings();
+      const { onTopicChange } = await import('./settings.js'); for (const fn of onTopicChange) fn();
+    }
+    status('Practice robot stopped — connecting to the real robot (team number)');
+    renderSide();
+  });
+}
+
+export async function startPractice() {
+  const r = await window.balta.startFakeRobot();
+  if (!r.ok) { status(`Could not start practice robot: ${r.error}`, true); return; }
+  const want = r.port && r.port !== 5810 ? `localhost:${r.port}` : 'localhost';
+  if ((store.settings.address || '').trim() !== want) {
+    store.settings.address = want;
+    const { saveSettings } = await import('./app.js'); saveSettings();
+    const { onTopicChange } = await import('./settings.js'); for (const fn of onTopicChange) fn();
+  }
+  status(r.already ? 'A practice robot / simulator is already running on this computer — connected to it' : 'Practice robot started — move your drive stick to drive it');
+  setTimeout(renderSide, 800);
 }
 
 function renderTable(host) {
   const list = store.project.bindings;
-  if (!store.project.dir) { host.innerHTML = '<div class="empty">No project open</div>'; return; }
+  if (!store.project.containerPath) { host.innerHTML = '<div class="sub">No RobotContainer.java yet — add events below.</div>'; return; }
   if (!list.length) { host.innerHTML = '<div class="sub">No bindings found.</div>'; return; }
   host.innerHTML = list.map((b, i) => `
     <div class="evrow ${b.use ? '' : 'off'}" title="${esc(b.controller)}.${esc(b.button)}().${esc(b.trigger)}(${esc(b.command)})">

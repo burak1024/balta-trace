@@ -1,5 +1,6 @@
 // Electron main process: window + file system bridge for the renderer.
-const { app, BrowserWindow, ipcMain, dialog, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, nativeTheme, clipboard } = require('electron');
+const { pathToFileURL } = require('url');
 const path = require('path');
 const fs = require('fs');
 
@@ -73,6 +74,99 @@ ipcMain.handle('confirm', async (e, message) => {
   return r.response === 1;
 });
 ipcMain.handle('joinPath', (_e, ...parts) => path.join(...parts));
+
+// ---- projects: Documents/Balta Trace/Projects/<name>/project.json ----
+const projectsRoot = () => process.env.BT_PROJECTS_DIR || path.join(app.getPath('documents'), 'Balta Trace', 'Projects');
+const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
+function projName(name) {
+  const n = String(name || '').replace(/[^\w \-]/g, '').trim().slice(0, 60);
+  if (!n || RESERVED.test(n)) throw new Error('Invalid project name');
+  return n;
+}
+ipcMain.handle('projectsRoot', () => projectsRoot());
+ipcMain.handle('listProjects', () => {
+  const root = projectsRoot();
+  let dirs = [];
+  try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch { return []; }
+  const out = [];
+  for (const d of dirs) {
+    try { out.push({ name: d.name, data: JSON.parse(fs.readFileSync(path.join(root, d.name, 'project.json'), 'utf8')) }); } catch { /* not a project */ }
+  }
+  return out;
+});
+ipcMain.handle('saveProject', (_e, name, data) => {
+  const dir = path.join(projectsRoot(), projName(name));
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify(data, null, 2), 'utf8');
+  return dir;
+});
+ipcMain.handle('projectExists', (_e, name) => { try { return fs.existsSync(path.join(projectsRoot(), projName(name), 'project.json')); } catch { return false; } });
+// "I don't have robot code yet": a robot folder inside the Balta Trace project
+ipcMain.handle('makeProjectRobotDir', (_e, name) => {
+  const dir = path.join(projectsRoot(), projName(name), 'robot');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+});
+ipcMain.handle('openFolder', (_e, p) => require('electron').shell.openPath(String(p)));
+
+// ---- robot project scan + safe fixes ----
+const readOr = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } };
+ipcMain.handle('scanRobot', (_e, dir) => {
+  const f = { robotDir: dir, robotDirExists: !!dir && fs.existsSync(dir) };
+  if (!f.robotDirExists) return f;
+  f.hasBuildGradle = fs.existsSync(path.join(dir, 'build.gradle'));
+  f.containerPath = findFile(dir, 'RobotContainer.java');
+  f.containerSrc = f.containerPath ? readOr(f.containerPath) : '';
+  f.hasTuner = !!findFile(dir, 'TunerConstants.java');
+  const dt = findFile(dir, 'CommandSwerveDrivetrain.java');
+  f.hasDrivetrain = !!dt;
+  f.autoBuilderConfigured = /AutoBuilder\s*\.\s*configure/.test((dt ? readOr(dt) : '') + f.containerSrc);
+  let deps = [];
+  try { deps = fs.readdirSync(path.join(dir, 'vendordeps')); } catch { /* none */ }
+  f.hasPhoenix6 = deps.some((d) => /phoenix6/i.test(d));
+  f.hasPathplannerLib = deps.some((d) => /pathplanner/i.test(d));
+  const pp = path.join(dir, 'src', 'main', 'deploy', 'pathplanner');
+  f.deployDirs = fs.existsSync(path.join(pp, 'paths')) && fs.existsSync(path.join(pp, 'autos'));
+  f.deployDir = pp;
+  return f;
+});
+ipcMain.handle('createDeployDirs', (_e, dir) => {
+  if (!dir || !fs.statSync(dir).isDirectory()) throw new Error('Robot folder not found');
+  const pp = path.join(dir, 'src', 'main', 'deploy', 'pathplanner');
+  for (const sub of ['paths', 'autos']) fs.mkdirSync(path.join(pp, sub), { recursive: true });
+  return pp;
+});
+// Writes RobotContainer.java ONLY when the project has none, after the user confirms.
+ipcMain.handle('writeRobotContainer', async (e, dir, text) => {
+  if (!dir || !fs.statSync(dir).isDirectory()) throw new Error('Robot folder not found');
+  if (findFile(dir, 'RobotContainer.java')) throw new Error('RobotContainer.java already exists — Balta Trace never overwrites it');
+  const target = path.join(dir, 'src', 'main', 'java', 'frc', 'robot', 'RobotContainer.java');
+  const r = process.env.BT_AUTOCONFIRM ? { response: 1 } : await dialog.showMessageBox(BrowserWindow.fromWebContents(e.sender), {
+    type: 'question', buttons: ['Cancel', 'Write file'], defaultId: 1, cancelId: 0, title: 'Balta Trace',
+    message: 'Write a new RobotContainer.java?', detail: target,
+  });
+  if (r.response !== 1 && !process.env.BT_AUTOCONFIRM) return null;
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, text, 'utf8');
+  return target;
+});
+ipcMain.handle('copyText', (_e, text) => { clipboard.writeText(String(text)); return true; });
+
+// ---- practice (fake) robot ----
+let fake = null;
+const FAKE_PORT = +process.env.BT_FAKE_PORT || 5810;
+ipcMain.handle('startFakeRobot', async () => {
+  if (fake) return { ok: true, port: FAKE_PORT };
+  try {
+    const { startFakeRobot } = await import(pathToFileURL(path.join(__dirname, 'src/fake/server.mjs')).href);
+    fake = await startFakeRobot({ port: FAKE_PORT });
+    return { ok: true, port: FAKE_PORT };
+  } catch (err) {
+    return { ok: err.code === 'EADDRINUSE', already: err.code === 'EADDRINUSE', port: FAKE_PORT, error: err.message };
+  }
+});
+ipcMain.handle('stopFakeRobot', () => { if (fake) { fake.close(); fake = null; } return true; });
+ipcMain.handle('fakeRobotRunning', () => !!fake);
 
 app.whenReady().then(createWindow);
 app.on('window-all-closed', () => app.quit());

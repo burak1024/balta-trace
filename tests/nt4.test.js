@@ -91,3 +91,36 @@ describe('NT4Client socket lifecycle', () => {
     expect(got).toEqual([]);
   });
 });
+
+import { pickPoseTopic } from '../src/core/nt4.js';
+describe('pickPoseTopic', () => {
+  it('prefers a struct Pose2d named like a robot pose', () => {
+    expect(pickPoseTopic([{ name: '/Vision/targetPose', type: 'struct:Pose2d' }, { name: '/DriveState/Pose', type: 'struct:Pose2d' }, { name: '/x', type: 'double' }])).toBe('/DriveState/Pose');
+    expect(pickPoseTopic([{ name: '/Pose/robotPose', type: 'double[]' }])).toBe('/Pose/robotPose');
+    expect(pickPoseTopic([{ name: '/a', type: 'double' }])).toBe(null);
+  });
+});
+
+import { startFakeRobot } from '../src/fake/server.mjs';
+import WebSocket from 'ws';
+describe('fake robot server', () => {
+  it('says hello, announces pose topics and drives from bt-drive', async () => {
+    const srv = await startFakeRobot({ port: 5899 });
+    try {
+      const c = new NT4Client('ws://localhost:5899/nt/test', { WebSocketImpl: WebSocket, decodeMulti });
+      const poses = [];
+      c.subscribe('/Pose/robotPose', (v) => poses.push(v));
+      c.connect();
+      await new Promise((r) => setTimeout(r, 300));
+      expect(c.fakeRobot).toBe(true);
+      const topics = await c.listTopics('/', 200);
+      expect(topics.map((t) => t.name)).toContain('/DriveState/Pose');
+      const x0 = poses.at(-1)[0];
+      for (let i = 0; i < 15; i++) { c.sendText('bt-drive', { vx: 2, vy: 0, omega: 0 }); await new Promise((r) => setTimeout(r, 40)); }
+      const x1 = poses.at(-1)[0];
+      expect(x1).toBeGreaterThan(3.6); // manual mode starts at x=3, 2 m/s for ~0.6 s
+      c.close();
+      expect(typeof x0).toBe('number');
+    } finally { srv.close(); }
+  });
+});

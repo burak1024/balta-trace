@@ -1,9 +1,10 @@
 // Robot link: keeps an NT4 connection to 10.TE.AM.2, auto-reconnects, and feeds the pose + gamepads into the store.
 import { decodeMulti } from '../../node_modules/@msgpack/msgpack/dist.esm/index.mjs';
-import { store } from './app.js';
+import { store, saveSettings } from './app.js';
 import { onTopicChange } from './settings.js';
 import { teamToAddress } from '../core/address.js';
-import { NT4Client, PoseWatcher } from '../core/nt4.js';
+import { NT4Client, PoseWatcher, pickPoseTopic } from '../core/nt4.js';
+import { driveCommand } from '../core/sticks.js';
 import { padStyleFromId } from '../core/keys.js';
 
 let client = null, watcher = null, retry = null;
@@ -11,7 +12,7 @@ let client = null, watcher = null, retry = null;
 function start() {
   stop();
   const host = (store.settings.address || '').trim() || teamToAddress(store.settings.team);
-  const url = `ws://${host}:5810/nt/balta-trace`;
+  const url = `ws://${host.includes(':') ? host : `${host}:5810`}/nt/balta-trace`; // "localhost:5899" picks a port
   const c = new NT4Client(url, { WebSocketImpl: WebSocket, decodeMulti });
   client = c;
   c.onStatus((s) => {
@@ -49,5 +50,30 @@ export function tick() {
     store.poseStatus = watcher.status;
     if (watcher.latest) store.pose = watcher.latest;
   }
-  readGamepads();
+  const pads = readGamepads();
+  driveFake(pads);
+}
+
+// The practice (fake) robot drives like a swerve robot from the project's drive sticks.
+let lastDrive = 0;
+function driveFake(pads) {
+  store.fakeRobot = !!(client && client.fakeRobot);
+  if (!store.fakeRobot || !store.proj) return;
+  const now = performance.now();
+  if (now - lastDrive < 30) return;
+  lastDrive = now;
+  const axes = [];
+  for (const p of pads) axes[p.index] = [...p.axes];
+  const c = driveCommand(axes, store.proj.sticks, { maxSpeed: 4, maxRot: 3.5 });
+  store.driveCmd = c;
+  if (c.vx || c.vy || c.omega || store.wasDriving) client.sendText('bt-drive', c);
+  store.wasDriving = !!(c.vx || c.vy || c.omega);
+}
+
+// Search the robot for a pose topic; returns the topic it switched to, or null.
+export async function findPoseTopic() {
+  if (!client || client.status !== 'connected') return null;
+  const topic = pickPoseTopic(await client.listTopics('/'));
+  if (topic) { store.settings.poseTopic = topic; saveSettings(); for (const fn of onTopicChange) fn(); }
+  return topic;
 }

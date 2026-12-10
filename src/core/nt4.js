@@ -6,6 +6,7 @@ export class NT4Client {
     this.url = url; this.WS = WebSocketImpl; this.decodeMulti = decodeMulti;
     this.ws = null; this.subs = new Map(); this.idToName = new Map(); this.types = new Map();
     this.statusCbs = []; this.status = 'disconnected'; this.nextUid = 1; this.closed = false;
+    this.fakeRobot = false; // set when the Balta Trace fake robot says hello
   }
   onStatus(cb) { this.statusCbs.push(cb); }
   setStatus(s) { if (s === this.status) return; this.status = s; for (const cb of this.statusCbs) cb(s); }
@@ -18,6 +19,18 @@ export class NT4Client {
   }
   sendSubscribe(topic, uid) {
     this.ws.send(JSON.stringify([{ method: 'subscribe', params: { topics: [topic], subuid: uid, options: { periodic: 0.02, all: false } } }]));
+  }
+
+  // Send a raw text message (used only for the fake robot's 'bt-drive').
+  sendText(method, params) {
+    if (this.status === 'connected' && this.ws) this.ws.send(JSON.stringify([{ method, params }]));
+  }
+
+  // Ask the server which topics exist under a prefix: resolves to [{ name, type }] after waitMs.
+  listTopics(prefix = '', waitMs = 700) {
+    if (this.status !== 'connected') return Promise.resolve([]);
+    this.ws.send(JSON.stringify([{ method: 'subscribe', params: { topics: [prefix], subuid: this.nextUid++, options: { topicsonly: true, prefix: true } } }]));
+    return new Promise((res) => setTimeout(() => res([...this.types].filter(([n]) => n.startsWith(prefix)).map(([name, type]) => ({ name, type }))), waitMs));
   }
 
   connect() {
@@ -35,13 +48,14 @@ export class NT4Client {
       this.setStatus('connected');
       for (const [topic, e] of this.subs) this.sendSubscribe(topic, e.uid);
     };
-    ws.onclose = () => { if (!live()) return; this.idToName.clear(); this.setStatus('disconnected'); };
+    ws.onclose = () => { if (!live()) return; this.idToName.clear(); this.fakeRobot = false; this.setStatus('disconnected'); };
     ws.onerror = () => { /* onclose follows */ };
     ws.onmessage = (ev) => {
       if (!live()) return;
       if (typeof ev.data === 'string') {
         for (const m of JSON.parse(ev.data)) {
-          if (m.method === 'announce') { this.idToName.set(m.params.id, m.params.name); this.types.set(m.params.name, m.params.type); }
+          if (m.method === 'bt-hello') this.fakeRobot = true;
+          else if (m.method === 'announce') { this.idToName.set(m.params.id, m.params.name); this.types.set(m.params.name, m.params.type); }
           else if (m.method === 'unannounce') this.idToName.delete(m.params.id);
         }
         return;
@@ -85,4 +99,11 @@ export class PoseWatcher {
     });
   }
   get status() { return this.now() - this.lastAt <= this.timeoutMs ? 'ok' : 'stale'; }
+}
+
+// Pick the most likely robot pose topic from a topic list.
+export function pickPoseTopic(topics) {
+  const score = (t) => (t.type === 'struct:Pose2d' ? 3 : t.type === 'double[]' ? 1 : 0) + (/pose/i.test(t.name) ? 2 : 0) + (/drive|robot/i.test(t.name) ? 1 : 0) - (/target|vision|tag|camera|setpoint/i.test(t.name) ? 3 : 0);
+  const ok = topics.filter((t) => (t.type === 'struct:Pose2d' || (t.type === 'double[]' && /pose/i.test(t.name))));
+  return ok.sort((a, b) => score(b) - score(a))[0]?.name || null;
 }

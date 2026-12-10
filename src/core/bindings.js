@@ -1,6 +1,10 @@
 // Reads WPILib command-based button bindings out of Java source (e.g. RobotContainer.java).
 export const BUTTONS = ['a', 'b', 'x', 'y', 'leftBumper', 'rightBumper', 'leftTrigger', 'rightTrigger', 'back', 'start',
   'povUp', 'povDown', 'povLeft', 'povRight', 'leftStick', 'rightStick'];
+// PS4/PS5 controller method names -> standard (Xbox-layout) names
+export const PS_ALIASES = { cross: 'a', circle: 'b', square: 'x', triangle: 'y', L1: 'leftBumper', R1: 'rightBumper',
+  L2: 'leftTrigger', R2: 'rightTrigger', share: 'back', create: 'back', options: 'start', L3: 'leftStick', R3: 'rightStick' };
+const norm = (b) => PS_ALIASES[b] || b;
 export const TRIGGERS = ['onTrue', 'whileTrue', 'onFalse', 'whileFalse', 'toggleOnTrue'];
 const DRIVE_RE = /drivetrain|brake|seedFieldCentric|point|sysId|applyRequest/i;
 
@@ -42,9 +46,10 @@ export function parseBindings(javaSource) {
   const out = [];
   let m;
   while ((m = re.exec(src))) {
-    const [, controller, button, combo, trigger] = m;
+    const [, controller, rawButton, combo, trigger] = m;
+    const button = norm(rawButton);
     if (!BUTTONS.includes(button)) continue;
-    const extra = [...combo.matchAll(/\.and\(\s*\w+\.(\w+)\(\)\s*\)/g)].map((x) => x[1]);
+    const extra = [...combo.matchAll(/\.and\(\s*\w+\.(\w+)\(\)\s*\)/g)].map((x) => norm(x[1]));
     const open = m.index + m[0].length - 1;
     const close = matchParen(src, open);
     if (close < 0) continue;
@@ -76,3 +81,15 @@ export function buttonIndices(button) {
 // Recording mode for a WPILib trigger method.
 const MODES = { onTrue: 'press', onFalse: 'release', whileTrue: 'hold', toggleOnTrue: 'toggle', whileFalse: 'holdReleased' };
 export const triggerMode = (trigger) => MODES[trigger] || 'press';
+
+// Swerve drive sticks from a CTRE-style drive request:
+//   .withVelocityX(-joystick.getLeftY() ...).withVelocityY(...).withRotationalRate(-joystick.getRightX() ...)
+export function parseSticks(javaSource) {
+  const src = stripComments(javaSource || '');
+  const vx = src.match(/withVelocityX\(\s*-?\s*(\w+)\.get(Left|Right)[XY]\(\)/);
+  const rot = src.match(/withRotationalRate\(\s*-?\s*(\w+)\.get(Left|Right)([XY])\(\)/);
+  return {
+    drive: vx ? { controller: vx[1], stick: vx[2] } : null,
+    rotate: rot ? { controller: rot[1], axis: rot[2] + rot[3] } : null,
+  };
+}

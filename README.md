@@ -10,6 +10,28 @@ The files it saves are normal PathPlanner `.path` / `.auto` files. You can open 
 
 Download **`Balta Trace Setup x.y.z.exe`** from Releases and run it. Windows may show a SmartScreen warning because the app isn't code-signed. Click **More info → Run anyway**.
 
+## First start
+
+The app opens with a short **tutorial**, then the **Projects** screen.
+
+- **Projects:** make one project per robot (top bar → project name to switch). Each one keeps its own robot code folder,
+  drive sticks, buttons and events in `Documents\Balta Trace\Projects\<name>\project.json`.
+- **Setup (required for a new project):**
+  1. Name, controller type (Xbox or PS4/PS5) and the robot code folder, or *I don't have robot code yet*.
+  2. **Drive sticks (required):** click *Drive*, move the stick you drive with; click *Rotate*, move the stick you turn with.
+     Or use the standard layout (left stick drives, right stick X rotates), or the sticks found in your code.
+  3. **Buttons:** check the bindings found in your code and add your own (name, then press the controller button). At least one.
+  4. **Checkup.**
+- **Checkup** (also in the Project tab): red = must fix, yellow = should fix. Fix buttons:
+  - *RobotContainer.java missing* → **Write it**: a Tuner X style RobotContainer with your drive sticks, buttons
+    (as `Commands.print` placeholders to replace with your commands), NamedCommands and an auto chooser. It never overwrites an existing file.
+  - *PathPlanner folders missing* → **Create** `deploy/pathplanner/paths` and `autos`.
+  - *Events not registered* → **Copy lines** with the `NamedCommands.registerCommand` lines to paste.
+  - *No pose data* → **Find topic** searches the robot for a Pose2d topic.
+  - Vendordeps, Tuner X files and AutoBuilder get step-by-step instructions.
+- **Practice robot:** Project tab → **Start practice robot**. A fake swerve robot runs inside the app and you
+  **drive it with your controller using the project's drive sticks**. Stop it to go back to the real robot.
+
 ## How to use
 
 1. **Project tab → Open project folder…** and pick your robot code folder (the one with `build.gradle`).

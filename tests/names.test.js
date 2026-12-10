@@ -8,3 +8,10 @@ describe('commandToEventName', () => {
   it('method that already names the mechanism', () => expect(commandToEventName('elevator.toL4Command()')).toBe('elevatorToL4'));
   it('fallback never empty', () => expect(commandToEventName('')).toBe('event'));
 });
+
+describe('Balta Trace generated commands', () => {
+  it('uses the name inside Commands.print / NamedCommands.getCommand', () => {
+    expect(commandToEventName('Commands.print("Intake")')).toBe('Intake');
+    expect(commandToEventName('NamedCommands.getCommand("Shoot Far")')).toBe('Shoot Far');
+  });
+});
