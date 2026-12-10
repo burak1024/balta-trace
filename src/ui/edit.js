@@ -1,6 +1,8 @@
 // Edit tab: PathPlanner-style editor for the recorded path, plus Save to the robot project.
 import { store, status, renderSide, currentField } from './app.js';
 import { saveProj } from './projects.js';
+import { pathHits } from '../core/obstacles.js';
+import { obstacles, robotHalf } from './robot.js';
 import { fieldZones, zoneWarnings, slowZoneFor, TRENCH_CLEARANCE_CM, BUMP_HEIGHT_CM, BUMP_SLOW_MPS } from '../core/zones.js';
 import { drawPath, drawTrail, drawMarkers, drawRobot } from './field.js';
 import { fieldToCanvas, canvasToField } from '../core/geometry.js';
@@ -157,11 +159,20 @@ function zonesSection(p) {
   if (!fieldZones(currentField()).length) return '';
   const h = store.proj && store.proj.robotHeightCm;
   zoneWarns = zoneWarnings(p, currentField(), { robotHeightCm: h });
+  const HIT_TEXT = {
+    wall: () => 'Leaves the field: the robot would hit the guardrail or ALLIANCE WALL.',
+    hub: (s) => `Drives into the ${s} HUB.`,
+    tower: (s) => `Drives into the ${s} TOWER.`,
+    'trench-wall': (s) => `Runs into the side of the ${s} TRENCH. Robots only go straight through the TRENCH; they can't move sideways between it and the BUMP.`,
+  };
+  const hits = pathHits(p, currentField(), obstacles(), robotHalf()).filter((x) => HIT_TEXT[x.kind])
+    .map((x) => ({ level: 'error', text: `${x.startPos.toFixed(2)}–${x.endPos.toFixed(2)}: ${HIT_TEXT[x.kind](x.side ? `${x.side}-side` : '')}` }));
+  zoneWarns = [...hits, ...zoneWarns];
   const zones = p.constraintZones || [];
   return `<div class="section"><h3>Trench &amp; bump</h3>
     <div class="field"><label>Robot height (cm)</label><input type="number" step="1" min="0" id="rHeight" value="${h ? esc(h) : ''}" placeholder="tallest point"></div>
     ${zoneWarns.map((w, i) => `<div class="zw ${w.level}"><span>${ZICON[w.level]}</span><div>${esc(w.text)}${w.fix === 'slow' ? `<div><button class="btn" data-zfix="${i}">Slow down here (${BUMP_SLOW_MPS} m/s)</button></div>` : ''}</div></div>`).join('')
-      || '<div class="sub">This path doesn\'t cross a TRENCH or BUMP.</div>'}
+      || '<div class="sub">This path doesn\'t cross a TRENCH or BUMP or hit a wall.</div>'}
     ${zones.length ? `<h3 style="margin-top:8px">Slow zones</h3>${zones.map((z, i) => `<div class="list-item"><span>${esc(z.name || 'Zone')} · ${esc(z.constraints && z.constraints.maxVelocity)} m/s</span><span><span class="tag">${esc(z.minWaypointRelativePos)}–${esc(z.maxWaypointRelativePos)}</span> <button class="btn" data-zdel="${i}" title="Remove">✕</button></span></div>`).join('')}` : ''}
     <p class="sub">TRENCH opening: ${TRENCH_CLEARANCE_CM} cm (22.25 in) tall, 1.28 m wide. BUMP: ${BUMP_HEIGHT_CM} cm tall, 15° ramps. Areas are drawn on the field; positions are approximate.</p>
   </div>`;

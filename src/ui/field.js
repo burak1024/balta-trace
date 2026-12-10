@@ -103,6 +103,31 @@ export function drawZones(ctx, v, zones, strong = false) {
   }
 }
 
+// Walls the robot can't drive through (HUB, TRENCH sides, TOWER): solid, hatched.
+export function drawObstacles(ctx, v, obstacles) {
+  for (const o of obstacles) {
+    const a = fieldToCanvas({ x: o.x0, y: o.y0 }, v), b = fieldToCanvas({ x: o.x1, y: o.y1 }, v);
+    const x = Math.min(a.px, b.px), y = Math.min(a.py, b.py), w = Math.abs(a.px - b.px), h = Math.abs(a.py - b.py);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.fillStyle = o.kind === 'trench-roof' ? 'rgba(229,72,77,.18)' : 'rgba(229,72,77,.32)'; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(229,72,77,.55)'; ctx.lineWidth = 1;
+    for (let d = -h; d < w; d += 6) { ctx.beginPath(); ctx.moveTo(x + d, y + h); ctx.lineTo(x + d + h, y); ctx.stroke(); }
+    ctx.restore();
+    ctx.strokeStyle = '#E5484D'; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, h);
+  }
+}
+
+// Planned route (Drive there): dashed line with an arrow at the end.
+export function drawRoute(ctx, v, pts, color = '#2ECC71') {
+  if (!pts || pts.length < 2) return;
+  const c = pts.map((p) => fieldToCanvas(p, v));
+  ctx.save();
+  ctx.setLineDash([8, 6]); ctx.lineWidth = 2.5; ctx.strokeStyle = color;
+  ctx.beginPath(); ctx.moveTo(c[0].px, c[0].py); for (const p of c.slice(1)) ctx.lineTo(p.px, p.py); ctx.stroke();
+  ctx.restore();
+}
+
 // Ghost robot where the practice robot will start.
 export function drawSpawn(ctx, v, pose, size = 0.85, label = 'Spawn') {
   if (!pose) return;

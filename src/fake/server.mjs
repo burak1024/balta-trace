@@ -6,6 +6,7 @@
 import { WebSocketServer } from 'ws';
 import { encode, decodeMulti } from '@msgpack/msgpack';
 import { stepPose } from '../core/sticks.js';
+import { fieldObstacles, moveWithCollisions, buildGrid, findRoute } from '../core/obstacles.js';
 
 export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
   return new Promise((resolve, reject) => {
@@ -21,6 +22,16 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
     let pose = { x: 3, y: 4.03, heading: 0 }, field;
     let target = null, lastReq = '', goto = null, status = 'ready', statusSeq = 0;
     const setStatus = (s) => { status = s; statusSeq++; };
+    // field walls, HUB, TRENCH sides and TOWER (from Balta Trace's 'bt-world' / 'bt-spawn')
+    const world = { obs: [], r: 0.45, grid: null };
+    function setWorld(p) {
+      const num = (v) => typeof v === 'number' && Number.isFinite(v);
+      if (!p.field || !num(p.field.w) || !num(p.field.h)) return;
+      field = { w: p.field.w, h: p.field.h };
+      world.r = num(p.robotHalf) && p.robotHalf > 0.1 && p.robotHalf < 1 ? p.robotHalf : 0.45;
+      world.obs = fieldObstacles({ id: String(p.field.id || ''), ...field }, { robotHeightCm: p.robotHeightCm });
+      world.grid = null;
+    }
     const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
     function bridge(req) {
       if (req === lastReq) return; lastReq = req;
@@ -28,7 +39,14 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
       if (action === 'cancel') { goto = null; setStatus('stopped'); return; }
       if (!target) { setStatus('refused: no target'); return; }
       if (action === 'reset') { goto = null; pose = { ...target }; manual = true; cmd = { vx: 0, vy: 0, omega: 0 }; setStatus(`pose reset to ${target.x.toFixed(2)}, ${target.y.toFixed(2)}`); }
-      else if (action === 'goto') { goto = { ...target }; manual = true; setStatus(`driving to ${target.x.toFixed(2)}, ${target.y.toFixed(2)}`); }
+      else if (action === 'goto') {
+        const f = field || { w: 16.54, h: 8.07 };
+        world.grid ||= buildGrid(f, world.obs, { r: world.r });
+        const route = findRoute(world.grid, pose, target);
+        if (!route) { goto = null; setStatus('refused: no way to get there'); return; }
+        goto = { route, i: 1, heading: target.heading, stuck: 0 }; manual = true;
+        setStatus(`driving to ${target.x.toFixed(2)}, ${target.y.toFixed(2)}`);
+      }
     }
     
     function auto(t) {
@@ -39,14 +57,21 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
       if (!manual) { pose = auto((Date.now() - t0) / 1000); return; }
       const c = Date.now() - lastCmd > 300 ? { vx: 0, vy: 0, omega: 0 } : cmd; // stop if the app stops sending
       if (goto && (c.vx || c.vy || c.omega)) { goto = null; setStatus('stopped'); } // the driver took over
+      const f = field || { w: 16.54, h: 8.07 };
       if (goto) {
-        const dx = goto.x - pose.x, dy = goto.y - pose.y, d = Math.hypot(dx, dy), dh = wrap(goto.heading - pose.heading);
-        const v = Math.min(2, d / 0.02), w = Math.max(-4, Math.min(4, dh / 0.02));
-        pose = { x: pose.x + (d ? dx / d * v * 0.02 : 0), y: pose.y + (d ? dy / d * v * 0.02 : 0), heading: pose.heading + w * 0.02 };
-        if (d < 0.01 && Math.abs(dh) < 0.01) { pose = { ...goto }; goto = null; setStatus('arrived'); }
+        // follow the planned route point by point, turning toward the target heading on the way
+        const wp = goto.route[goto.i], dx = wp.x - pose.x, dy = wp.y - pose.y, d = Math.hypot(dx, dy);
+        const dh = wrap(goto.heading - pose.heading), v = Math.min(2, d / 0.02), w = Math.max(-4, Math.min(4, dh / 0.02));
+        const next = { x: pose.x + (d ? dx / d * v * 0.02 : 0), y: pose.y + (d ? dy / d * v * 0.02 : 0), heading: pose.heading + w * 0.02 };
+        const moved = moveWithCollisions(pose, next, world.obs, world.r, f);
+        goto.stuck = d > 0.01 && Math.hypot(moved.x - pose.x, moved.y - pose.y) < 1e-4 ? goto.stuck + 1 : 0;
+        pose = moved;
+        if (goto.stuck > 50) { goto = null; setStatus('stopped: blocked'); return; }
+        if (d < 0.01 && goto.i < goto.route.length - 1) goto.i++;
+        else if (d < 0.01 && Math.abs(dh) < 0.01) { pose = { x: wp.x, y: wp.y, heading: goto.heading }; goto = null; setStatus('arrived'); }
         return;
       }
-      pose = stepPose(pose, c, 0.02, field);
+      pose = moveWithCollisions(pose, stepPose(pose, c, 0.02, { ...f, margin: world.r }), world.obs, world.r, f);
     }, 20);
     
     wss.on('connection', (ws) => {
@@ -70,12 +95,13 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
             const p = m.params || {}, num = (v) => typeof v === 'number' && Number.isFinite(v);
             if (num(p.x) && num(p.y)) {
               pose = { x: p.x, y: p.y, heading: num(p.heading) ? p.heading : 0 };
-              if (p.field && num(p.field.w) && num(p.field.h)) field = { w: p.field.w, h: p.field.h, margin: 0.45 };
+              setWorld(p); goto = null;
               manual = true; cmd = { vx: 0, vy: 0, omega: 0 };
               log(`spawned at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`);
             }
             continue;
           }
+          if (m.method === 'bt-world') { setWorld(m.params || {}); continue; }
           if (m.method === 'bt-drive') {
             const p = m.params || {};
             cmd = { vx: +p.vx || 0, vy: +p.vy || 0, omega: +p.omega || 0 }; lastCmd = Date.now();

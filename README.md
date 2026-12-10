@@ -123,6 +123,17 @@ On the 2026 fields the Record and Edit tabs draw the **TRENCH** (purple) and **B
 
 The positions across the field are approximate (the HUB width is assumed); the sizes are from the manual.
 
+### Walls
+
+On 2026 fields Balta Trace also knows what a robot **can't** drive through, drawn as red hatched boxes: the guardrail and ALLIANCE WALLS, the **HUBs**, the **TOWERS** and the **sides of each TRENCH**. The TRENCH and the BUMP are open lanes, but only straight through: a robot can't slide sideways from the TRENCH onto the BUMP. If the robot height is over 56.5 cm, the whole TRENCH is closed.
+
+- **Practice robot:** it stops at the walls and slides along them, like a real robot would.
+- **Drive there:** the practice robot plans a route through the lanes and around the walls (the dashed green line in Record). It lines up before a lane, so it doesn't clip the TRENCH side.
+- **Edit:** a path that leaves the field or drives into a HUB, TOWER or TRENCH side gets a ⛔ in **Trench & bump**.
+- **Real robot:** PathPlanner pathfinding plans from `deploy/pathplanner/navgrid.json`. **Record → Update robot navgrid.json** writes these walls into it, sized for the robot in `deploy/pathplanner/settings.json` (it asks first). Deploy the robot code afterwards. Saving the navgrid in the PathPlanner app writes over it.
+
+Robots are treated as squares driving lined up with the field, and the wall positions are approximate (the manual gives sizes, not exact places): leave a little room.
+
 ## Deleting a path
 
 **Edit** (with no path open) lists the project's paths. **🗑** moves the path, and its own `.auto` if that auto only runs this path, to the Recycle Bin. If other autos use the path, Balta Trace names them first.

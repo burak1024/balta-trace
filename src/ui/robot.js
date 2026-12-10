@@ -1,5 +1,6 @@
 // Robot link: keeps an NT4 connection to 10.TE.AM.2, auto-reconnects, and feeds the pose + gamepads into the store.
 import { decodeMulti, encode } from '../../node_modules/@msgpack/msgpack/dist.esm/index.mjs';
+import { fieldObstacles, buildGrid, findRoute } from '../core/obstacles.js';
 import { BRIDGE, ALLIANCE_TOPIC, effectiveAlliance, flipPose, requestText } from '../core/bridge.js';
 import { store, saveSettings, currentField } from './app.js';
 import { resolveSpawn, spawnMessage } from '../core/spawn.js';
@@ -90,9 +91,37 @@ export function bridgeRequest(action) {
   return null;
 }
 // Put the practice robot on the spawn point. Returns false when no practice robot is connected.
+// Route "Drive there" takes from the robot to the start (practice robot and preview), cached.
+let gridCache = { key: '', grid: null }, routeCache = { key: '', route: null, at: 0 };
+export function plannedRoute() {
+  if (!store.pose || !store.proj) return null;
+  const obs = obstacles(), f = currentField(), r = robotHalf(), s = startPose();
+  const gk = `${f.id}|${store.proj.robotHeightCm || ''}|${r}`;
+  if (gridCache.key !== gk) gridCache = { key: gk, grid: buildGrid(f, obs, { r }) };
+  const p = store.pose, k = `${gk}|${p.x.toFixed(1)},${p.y.toFixed(1)}|${s.x},${s.y}`;
+  const now = performance.now();
+  if (routeCache.key !== k && now - routeCache.at > 250) routeCache = { key: k, route: findRoute(gridCache.grid, { x: p.x, y: p.y }, s), at: now };
+  return routeCache.route;
+}
+
+// The robot as PathPlanner knows it (deploy/pathplanner/settings.json): half its bumper size.
+export function robotHalf() {
+  const s = store.robot && store.robot.ppSettings, w = s && +s.robotWidth, l = s && +s.robotLength;
+  return w > 0.2 && l > 0.2 && w < 2 && l < 2 ? Math.max(w, l) / 2 : 0.45;
+}
+// Walls, HUB, TRENCH sides and TOWER on the shown field (2026 only), for this robot's height.
+export function obstacles() { return fieldObstacles(currentField(), { robotHeightCm: store.proj && store.proj.robotHeightCm }); }
+function world() {
+  const f = currentField();
+  return { field: { id: f.id, w: f.w, h: f.h }, robotHeightCm: (store.proj && store.proj.robotHeightCm) || null, robotHalf: robotHalf() };
+}
+let sentWorld = '';
+
 export function sendSpawn() {
   if (!client || !client.fakeRobot || client.status !== 'connected') return false;
-  client.sendText('bt-spawn', spawnMessage(startPose(), currentField()));
+  const w = world();
+  client.sendText('bt-spawn', { ...spawnMessage(startPose(), currentField()), ...w });
+  sentWorld = JSON.stringify(w);
   spawnedClient = client;
   return true;
 }
@@ -103,6 +132,7 @@ function driveFake(pads) {
   store.fakeRobot = !!(client && client.fakeRobot);
   if (!store.fakeRobot || !store.proj) return;
   if (spawnedClient !== client) sendSpawn(); // a freshly connected practice robot starts at the spawn point
+  else { const w = JSON.stringify(world()); if (w !== sentWorld) { client.sendText('bt-world', JSON.parse(w)); sentWorld = w; } } // field or robot height changed
   const now = performance.now();
   if (now - lastDrive < 30) return;
   lastDrive = now;

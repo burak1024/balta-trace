@@ -80,3 +80,33 @@ describe('fake robot answers the Balta Trace bridge topics like the robot code',
     } finally { srv.close(); }
   });
 });
+
+describe('fake robot on the 2026 field', () => {
+  it('drives around the HUB to the start and stops at the trench wall', async () => {
+    const { fieldObstacles, blockedAt } = await import('../src/core/obstacles.js');
+    const F26 = { id: '2026-rebuilt', w: 16.54, h: 8.07 }, obs = fieldObstacles(F26);
+    const srv = await startFakeRobot({ port: 5896 });
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    try {
+      const c = new NT4Client('ws://localhost:5896/nt/test', { WebSocketImpl: WebSocket, decodeMulti, encode });
+      const poses = [], statuses = [];
+      c.subscribe('/Pose/robotPose', (v) => poses.push(v));
+      c.subscribe(BRIDGE.status, (v) => statuses.push(v));
+      c.publish(BRIDGE.target, 'double[]'); c.publish(BRIDGE.request, 'string');
+      c.connect(); await sleep(300);
+      c.sendText('bt-spawn', { x: 2, y: 4.03, heading: 0, field: F26, robotHalf: 0.45 });
+      await sleep(150);
+      c.setValue(BRIDGE.target, [7, 4.03, 0]); c.setValue(BRIDGE.request, requestText(1, 'goto'));
+      for (let i = 0; i < 60 && statuses.at(-1) !== 'arrived'; i++) await sleep(100);
+      expect(statuses.at(-1)).toBe('arrived');
+      expect(poses.at(-1)[0]).toBeCloseTo(7, 2);
+      expect(poses.some((p) => blockedAt({ x: p[0], y: p[1] }, obs, 0.44, F26))).toBe(false); // never through the HUB
+      // under the trench, pushing sideways toward the bump: the trench side stops it
+      c.sendText('bt-spawn', { x: 4.6, y: 0.8, heading: 0, field: F26, robotHalf: 0.45 });
+      await sleep(100);
+      for (let i = 0; i < 15; i++) { c.sendText('bt-drive', { vx: 0, vy: 3, omega: 0 }); await sleep(40); }
+      expect(poses.at(-1)[1]).toBeLessThan(1.0);
+      c.close();
+    } finally { srv.close(); }
+  }, 15000);
+});

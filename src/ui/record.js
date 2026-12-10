@@ -1,7 +1,8 @@
 // Record tab: drive the robot; controller buttons and keyboard keys drop event markers / zones; then make a path.
 import { store, status, setHud, renderSide, showTab, currentField } from './app.js';
 import { drawTrail, drawMarkers } from './field.js';
-import { readGamepads, alliance, bridgeRequest } from './robot.js';
+import { readGamepads, alliance, bridgeRequest, obstacles, robotHalf } from './robot.js';
+import { buildGrid, toNavgrid } from '../core/obstacles.js';
 import { renderSpawn, pointer as spawnPointer, key as spawnKey } from './project.js';
 import { saveProj } from './projects.js';
 import { ALLIANCES, flipRecording } from '../core/bridge.js';
@@ -115,6 +116,8 @@ export function render(el) {
       </div>
       <div class="sub" id="brStatus">${esc(bridgeText())}</div>
       <p class="sub"><b>Reset pose</b> works in simulation or on a disabled robot. <b>Drive there</b> needs the robot enabled in teleop; it avoids the HUBs, and touching the sticks stops it.</p>
+      ${obstacles().length ? `<p class="sub">Dashed line: the way <b>Drive there</b> goes, through the TRENCH or over the BUMP, around the walls (red). The robot code plans it from <code>navgrid.json</code>.</p>
+      ${store.robot && store.robot.deployDir ? '<div class="row"><button class="btn" id="navBtn" title="Write the walls into deploy/pathplanner/navgrid.json">Update robot navgrid.json</button></div>' : ''}` : ''}
     </div>
     <div id="result"></div>`;
   el.querySelector('#recBtn').addEventListener('click', toggle);
@@ -124,6 +127,8 @@ export function render(el) {
   el.querySelector('#brReset').addEventListener('click', () => ask('reset', 'Asked the robot to reset its pose to the start'));
   el.querySelector('#brGo').addEventListener('click', () => ask('goto', 'Asked the robot to drive to the start'));
   el.querySelector('#brStop').addEventListener('click', () => ask('cancel', 'Asked the robot to stop'));
+  const nb = el.querySelector('#navBtn');
+  if (nb) nb.addEventListener('click', updateNavgrid);
   el.querySelectorAll('[data-mark]').forEach((b) => b.addEventListener('click', () => {
     if (!rec) { status('Start recording first (● REC)', true); return; }
     rec.mark(performance.now(), legend[+b.dataset.mark].name);
@@ -159,6 +164,20 @@ function makePath() {
 }
 
 let lastReady = null;
+// Write the field walls (sized for this robot) into the robot code's navgrid.json, after asking.
+async function updateNavgrid() {
+  const f = currentField(), r = robotHalf();
+  const text = JSON.stringify(toNavgrid(buildGrid(f, obstacles(), { r, cell: 0.15 }), f));
+  const info = await window.balta.writeNavgrid(store.project.dir, text, false);
+  if (info.error) { status(info.error, true); return; }
+  const was = info.old ? `Now: ${info.old.blocked} of ${info.old.cells} cells blocked, ${info.old.nodeSizeMeters} m cells.` : 'There is no navgrid.json yet.';
+  const h = store.proj && store.proj.robotHeightCm;
+  const msg = `Write deploy/pathplanner/navgrid.json?\n\n${was}\nNew: ${info.now.blocked} of ${info.now.cells} cells blocked, 0.15 m cells, for a ${(r * 2).toFixed(2)} m robot${h ? ` ${h} cm tall` : ''}.\n\nThe TRENCH and BUMP are open lanes; their sides, the HUBs and the TOWERS are walls, and the lanes are lined up so routes go straight in. Deploy the robot code afterwards.`;
+  if (!(await window.balta.confirm(msg))) return;
+  const r2 = await window.balta.writeNavgrid(store.project.dir, text, true);
+  status(r2.error ? `Could not write navgrid.json: ${r2.error}` : 'Wrote navgrid.json: deploy the robot code to use it', !!r2.error);
+}
+
 function bridgeText() {
   if (store.conn !== 'connected') return 'Not connected to a robot.';
   if (store.fakeRobot) return `Practice robot: ${store.bridgeStatus || 'ready'}`;

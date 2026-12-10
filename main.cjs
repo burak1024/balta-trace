@@ -160,6 +160,8 @@ ipcMain.handle('scanRobot', (_e, dir) => {
   const pp = path.join(dir, 'src', 'main', 'deploy', 'pathplanner');
   f.deployDirs = fs.existsSync(path.join(pp, 'paths')) && fs.existsSync(path.join(pp, 'autos'));
   f.deployDir = pp;
+  try { f.ppSettings = JSON.parse(readOr(path.join(pp, 'settings.json')) || 'null'); } catch { f.ppSettings = null; }
+  f.hasNavgrid = fs.existsSync(path.join(pp, 'navgrid.json'));
   return f;
 });
 ipcMain.handle('createDeployDirs', (_e, dir) => {
@@ -238,6 +240,22 @@ ipcMain.handle('deletePath', async (_e, dir, name, apply) => {
       if (autoFile) await shell.trashItem(autoFile);
     }
     return { ok: true, autoFile: !!autoFile, usedBy };
+  } catch (err) { return { error: err.message }; }
+});
+
+// navgrid.json is what PathPlanner pathfinding (Drive there on the robot) plans around.
+// apply=false only reports what is there now.
+ipcMain.handle('writeNavgrid', async (_e, dir, text, apply) => {
+  try {
+    const file = path.join(path.resolve(String(dir)), 'src', 'main', 'deploy', 'pathplanner', 'navgrid.json');
+    const n = JSON.parse(String(text));
+    if (!n || !n.field_size || !(n.nodeSizeMeters > 0) || !Array.isArray(n.grid) || !n.grid.every((r) => Array.isArray(r) && r.every((c) => typeof c === 'boolean'))) return { error: 'Bad navgrid' };
+    const count = (g) => g.grid.reduce((a, r) => a + r.filter(Boolean).length, 0);
+    let old = null;
+    try { const o = JSON.parse(fs.readFileSync(file, 'utf8')); old = { nodeSizeMeters: o.nodeSizeMeters, blocked: count(o), cells: o.grid.length * (o.grid[0] || []).length }; } catch { /* none yet */ }
+    if (!fs.existsSync(path.dirname(file))) return { error: 'No deploy/pathplanner folder in the robot code' };
+    if (apply) fs.writeFileSync(file, JSON.stringify(n));
+    return { ok: true, file, old, now: { nodeSizeMeters: n.nodeSizeMeters, blocked: count(n), cells: n.grid.length * n.grid[0].length } };
   } catch (err) { return { error: err.message }; }
 });
 
