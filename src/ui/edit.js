@@ -162,7 +162,8 @@ function zonesSection(p) {
   const HIT_TEXT = {
     wall: () => 'Leaves the field: the robot would hit the guardrail or ALLIANCE WALL.',
     hub: (s) => `Drives into the ${s} HUB.`,
-    tower: (s) => `Drives into the ${s} TOWER.`,
+    'tower-upright': (s) => `Drives into an upright of the ${s} TOWER.`,
+    'tower-roof': (s) => `Drives under the ${s} TOWER, but its supports start 72 cm up and the robot is taller.`,
     'trench-wall': (s) => `Runs into the side of the ${s} TRENCH. Robots only go straight through the TRENCH; they can't move sideways between it and the BUMP.`,
   };
   const hits = pathHits(p, currentField(), obstacles(), robotHalf()).filter((x) => HIT_TEXT[x.kind])

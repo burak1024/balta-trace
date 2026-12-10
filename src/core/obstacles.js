@@ -3,24 +3,31 @@
 // The TRENCH runs from the guardrail to the BUMP; robots drive under its 50.34 in (1.279 m) wide,
 // 22.25 in (56.5 cm) tall opening. Its sides are walls, so a robot can't move sideways between the
 // TRENCH and the BUMP. TOWER: 49.25 x 45 in, built into the ALLIANCE WALL between DRIVER STATIONS 2 and 3.
+// Its base is a floor plate (0.2-0.3 in edges) robots drive onto; only its two uprights (1.5 x 3.5 in,
+// 32.25 in apart) stand on the floor, and its supports to the wall start 28.4 in (72 cm) up.
 // The manual gives no exact positions across the field or wall thickness: those are approximate.
-// Robots are treated as squares of half-size r, driving lined up with the field.
+// Robots are squares of half-size r. Collisions use the turned square; routes and path checks treat it as
+// lined up with the field.
 import { pointOnPath } from './bezier.js';
 import { TRENCH_CLEARANCE_CM } from './zones.js';
 
 const FROM_WALL = 4.03, BUMP_DEPTH = 1.128, TRENCH_DEPTH = 1.194, HUB = 1.19, BUMP_WIDTH = 1.854;
 const OPENING = 1.279, OUTER_LEG = 0.15;
-const TOWER_W = 1.251, TOWER_D = 1.143, TOWER_Y0 = 3.28; // blue tower, y from the right-hand guardrail
+const TOWER_W = 1.251, TOWER_D = 1.143, TOWER_Y0 = 3.115; // blue tower: centered at y 3.74 like the field image
+const UPRIGHT_T = 0.0381, UPRIGHT_D = 0.0889, UPRIGHT_GAP = 0.8192, TOWER_CLEARANCE_CM = 72.1;
 
 export function fieldObstacles(field, { robotHeightCm } = {}) {
   if (!field || !/^2026-rebuilt/.test(field.id)) return [];
   const W = field.w, H = field.h, mid = FROM_WALL + BUMP_DEPTH / 2, cy = H / 2;
   const trenchW = cy - HUB / 2 - BUMP_WIDTH; // guardrail to bump
-  const tall = Number(robotHeightCm) > TRENCH_CLEARANCE_CM;
+  const tall = Number(robotHeightCm) > TRENCH_CLEARANCE_CM, tallTower = Number(robotHeightCm) > TOWER_CLEARANCE_CM;
+  const tyc = TOWER_Y0 + TOWER_W / 2;
   const blue = [
     { kind: 'hub', x0: mid - HUB / 2, x1: mid + HUB / 2, y0: cy - HUB / 2, y1: cy + HUB / 2 },
-    { kind: 'tower', x0: 0, x1: TOWER_D, y0: TOWER_Y0, y1: TOWER_Y0 + TOWER_W },
+    { kind: 'tower-upright', x0: TOWER_D - UPRIGHT_D, x1: TOWER_D, y0: tyc - UPRIGHT_GAP / 2 - UPRIGHT_T, y1: tyc - UPRIGHT_GAP / 2 },
+    { kind: 'tower-upright', x0: TOWER_D - UPRIGHT_D, x1: TOWER_D, y0: tyc + UPRIGHT_GAP / 2, y1: tyc + UPRIGHT_GAP / 2 + UPRIGHT_T },
   ];
+  if (tallTower) blue.push({ kind: 'tower-roof', x0: 0, x1: TOWER_D, y0: TOWER_Y0, y1: TOWER_Y0 + TOWER_W });
   const tx0 = mid - TRENCH_DEPTH / 2, tx1 = mid + TRENCH_DEPTH / 2;
   for (const low of [true, false]) {
     const band = (a, b) => (low ? { y0: a, y1: b } : { y0: H - b, y1: H - a });
@@ -43,15 +50,30 @@ export function blockedAt(p, obstacles, r, field) {
   return outside(p, r, field) || obstacles.some((o) => hit(o, p, r));
 }
 
-// One step of a robot from p toward next: it stops at walls and slides along them.
+// How far a square robot of half-size r reaches along x and y when turned by `heading` (radians).
+const reach = (heading, r) => r * (Math.abs(Math.cos(heading || 0)) + Math.abs(Math.sin(heading || 0)));
+
+// One step of a robot from p toward next. Uses the robot's turned outline, so its corners never go
+// through a wall: it moves up to the wall and slides along it, and a turn that would hit a wall is refused.
 export function moveWithCollisions(p, next, obstacles, r, field) {
-  const keep = (v, nv, lo, hi) => Math.min(Math.max(hi, v), Math.max(Math.min(lo, v), nv));
-  const n = { x: keep(p.x, next.x, r, field.w - r), y: keep(p.y, next.y, r, field.h - r), heading: next.heading };
-  const free = (q) => !obstacles.some((o) => hit(o, q, r));
-  if (!free(p) || free(n)) return n; // already stuck inside something: let it get out
-  if (free({ x: n.x, y: p.y })) return { x: n.x, y: p.y, heading: n.heading };
-  if (free({ x: p.x, y: n.y })) return { x: p.x, y: n.y, heading: n.heading };
-  return { x: p.x, y: p.y, heading: n.heading };
+  const free = (q) => { const e = reach(q.heading, r); return !outside(q, e, field) && !obstacles.some((o) => hit(o, q, e)); };
+  if (!free(p)) { // already overlapping something (spawned there): let it move, only keep it on the field
+    const keep = (v, nv, lo, hi) => Math.min(Math.max(hi, v), Math.max(Math.min(lo, v), nv));
+    return { x: keep(p.x, next.x, r, field.w - r), y: keep(p.y, next.y, r, field.h - r), heading: next.heading };
+  }
+  // the farthest free point from `from` along (dx, dy)
+  const along = (from, dx, dy, h) => {
+    if (free({ x: from.x + dx, y: from.y + dy, heading: h })) return { x: from.x + dx, y: from.y + dy, heading: h };
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (free({ x: from.x + dx * m, y: from.y + dy * m, heading: h })) lo = m; else hi = m; }
+    return { x: from.x + dx * lo, y: from.y + dy * lo, heading: h };
+  };
+  const dx = next.x - p.x, dy = next.y - p.y;
+  for (const h of [next.heading, p.heading]) {
+    if (!free({ x: p.x, y: p.y, heading: h })) continue; // this turn would hit a wall: try without turning
+    return along(along(p, dx, 0, h), 0, dy, h);
+  }
+  return { ...p };
 }
 
 // Occupancy grid for route planning. The walls between the TRENCH and the BUMP are made `funnel` m
@@ -147,7 +169,7 @@ export function toNavgrid(g, field) {
   return { field_size: { x: field.w, y: field.h }, nodeSizeMeters: g.cell, grid };
 }
 
-// Where a path runs into a wall: [{ kind: 'wall'|'hub'|'tower'|'trench-wall'|'trench-roof', side, startPos, endPos }]
+// Where a path runs into a wall: [{ kind: 'wall'|'hub'|'tower-upright'|'tower-roof'|'trench-wall'|'trench-roof', side, startPos, endPos }]
 export function pathHits(path, field, obstacles, r, step = 0.005) {
   if (!path || path.waypoints.length < 2) return [];
   const last = path.waypoints.length - 1;

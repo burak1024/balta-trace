@@ -64,7 +64,8 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
         const dh = wrap(goto.heading - pose.heading), v = Math.min(2, d / 0.02), w = Math.max(-4, Math.min(4, dh / 0.02));
         const next = { x: pose.x + (d ? dx / d * v * 0.02 : 0), y: pose.y + (d ? dy / d * v * 0.02 : 0), heading: pose.heading + w * 0.02 };
         const moved = moveWithCollisions(pose, next, world.obs, world.r, f);
-        goto.stuck = d > 0.01 && Math.hypot(moved.x - pose.x, moved.y - pose.y) < 1e-4 ? goto.stuck + 1 : 0;
+        const still = Math.hypot(moved.x - pose.x, moved.y - pose.y) < 1e-4 && Math.abs(wrap(moved.heading - pose.heading)) < 1e-4;
+        goto.stuck = (d > 0.01 || Math.abs(dh) > 0.01) && still ? goto.stuck + 1 : 0;
         pose = moved;
         if (goto.stuck > 50) { goto = null; setStatus('stopped: blocked'); return; }
         if (d < 0.01 && goto.i < goto.route.length - 1) goto.i++;

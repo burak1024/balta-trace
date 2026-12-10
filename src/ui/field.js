@@ -110,7 +110,7 @@ export function drawObstacles(ctx, v, obstacles) {
     const x = Math.min(a.px, b.px), y = Math.min(a.py, b.py), w = Math.abs(a.px - b.px), h = Math.abs(a.py - b.py);
     ctx.save();
     ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-    ctx.fillStyle = o.kind === 'trench-roof' ? 'rgba(229,72,77,.18)' : 'rgba(229,72,77,.32)'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = /roof$/.test(o.kind) ? 'rgba(229,72,77,.18)' : 'rgba(229,72,77,.32)'; ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = 'rgba(229,72,77,.55)'; ctx.lineWidth = 1;
     for (let d = -h; d < w; d += 6) { ctx.beginPath(); ctx.moveTo(x + d, y + h); ctx.lineTo(x + d + h, y); ctx.stroke(); }
     ctx.restore();

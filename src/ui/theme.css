@@ -24,6 +24,8 @@ button, input, select { font: inherit; color: inherit; }
 .topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: var(--panel); border-bottom: 2px solid var(--accent); }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: .5px; }
 .brand img { width: 30px; height: 30px; }
+.brand img.wordmark { width: auto; height: 34px; }
+.brand > small { align-self: flex-end; margin-bottom: 4px; }
 .brand small { color: var(--muted); font-weight: 500; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; }
 .spacer { flex: 1; }
 .conn { display: flex; align-items: center; gap: 8px; color: var(--muted); }

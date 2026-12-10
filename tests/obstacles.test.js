@@ -9,7 +9,7 @@ const lane = (o) => o; // readability
 describe('2026 obstacles', () => {
   it('has HUBs, trench walls and towers on both sides; none on other fields', () => {
     const kinds = (side) => obs.filter((o) => o.side === side).map((o) => o.kind).sort();
-    expect(kinds('blue')).toEqual(['hub', 'tower', 'trench-wall', 'trench-wall', 'trench-wall', 'trench-wall']);
+    expect(kinds('blue')).toEqual(['hub', 'tower-upright', 'tower-upright', 'trench-wall', 'trench-wall', 'trench-wall', 'trench-wall']);
     expect(kinds('red')).toEqual(kinds('blue'));
     expect(fieldObstacles({ id: '2025-reefscape', w: 17.548, h: 8.052 })).toEqual([]);
   });
@@ -20,6 +20,23 @@ describe('2026 obstacles', () => {
   it('red is blue rotated around the field center', () => {
     const b = obs.find((o) => o.kind === 'hub' && o.side === 'blue'), r = obs.find((o) => o.kind === 'hub' && o.side === 'red');
     expect(r.x0).toBeCloseTo(F.w - b.x1, 9); expect(r.y0).toBeCloseTo(F.h - b.y1, 9);
+  });
+});
+
+describe('TOWER', () => {
+  it('is open floor except its two uprights', () => {
+    const ups = obs.filter((o) => o.kind === 'tower-upright' && o.side === 'blue');
+    expect(ups.length).toBe(2);
+    for (const u of ups) { expect(u.x1 - u.x0).toBeLessThan(0.1); expect(u.y1 - u.y0).toBeLessThan(0.05); }
+    expect(blockedAt({ x: 0.55, y: 3.9 }, obs, R, F)).toBe(false);  // on the TOWER base, in front of the uprights
+    const u = ups[0];
+    expect(blockedAt({ x: (u.x0 + u.x1) / 2, y: (u.y0 + u.y1) / 2 }, obs, R, F)).toBe(true);
+  });
+  it('closes under the supports for robots taller than 72 cm', () => {
+    expect(fieldObstacles(F, { robotHeightCm: 70 }).some((o) => o.kind === 'tower-roof')).toBe(false);
+    const tall = fieldObstacles(F, { robotHeightCm: 80 });
+    expect(tall.filter((o) => o.kind === 'tower-roof').length).toBe(2);
+    expect(blockedAt({ x: 0.55, y: 3.9 }, tall, R, F)).toBe(true);
   });
 });
 
@@ -34,9 +51,21 @@ describe('blocking and collisions', () => {
   });
   it('cannot slide sideways from the trench into the bump, but slides along walls', () => {
     const p = moveWithCollisions({ x: 4.6, y: 0.8, heading: 0 }, { x: 4.6, y: 1.4, heading: 0 }, obs, R, F);
-    expect(p.y).toBeCloseTo(0.8, 9);
-    const q = moveWithCollisions({ x: 4.6, y: 0.8, heading: 0 }, { x: 4.9, y: 1.4, heading: 1 }, obs, R, F);
-    expect(q).toEqual({ x: 4.9, y: 0.8, heading: 1 }); // x moves, y is stopped, heading still turns
+    expect(p.y).toBeGreaterThan(0.95); expect(p.y).toBeLessThan(0.98); // up to the wall, not through it
+    const q = moveWithCollisions({ x: 4.6, y: 0.8, heading: 0 }, { x: 4.9, y: 1.4, heading: 0 }, obs, R, F);
+    expect(q.x).toBe(4.9); expect(q.y).toBeLessThan(0.98); // x moves, y stops at the wall
+  });
+  it('a turned robot keeps its corners inside the field', () => {
+    const corners = (p) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => ({ x: p.x + R * (a * Math.cos(p.heading) - b * Math.sin(p.heading)), y: p.y + R * (a * Math.sin(p.heading) + b * Math.cos(p.heading)) }));
+    // driving into the top guardrail while turned 45°
+    let p = { x: 8, y: 7, heading: Math.PI / 4 };
+    for (let i = 0; i < 50; i++) p = moveWithCollisions(p, { x: p.x, y: p.y + 0.08, heading: p.heading }, obs, R, F);
+    for (const c of corners(p)) expect(c.y).toBeLessThanOrEqual(F.h + 1e-9);
+    expect(p.y).toBeGreaterThan(F.h - 0.64); // got close to the wall
+    // turning in place against the wall: the turn is refused, the corners stay in
+    let w = { x: 8, y: F.h - 0.46, heading: 0 };
+    w = moveWithCollisions(w, { ...w, heading: Math.PI / 4 }, obs, R, F);
+    expect(w.heading).toBe(0);
   });
   it('never ends up outside the field', () => {
     const p = moveWithCollisions({ x: 1, y: 1, heading: 0 }, { x: -3, y: -3, heading: 0 }, obs, R, F);
