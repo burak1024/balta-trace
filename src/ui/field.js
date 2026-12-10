@@ -1,16 +1,28 @@
 // Canvas drawing for the field, trails, paths, markers and the robot.
 import { fieldToCanvas } from '../core/geometry.js';
+import { imageRect } from '../core/fields.js';
 
 const C = { carpet: '#16191D', grid: '#22272E', line: '#E8E8E8', red: '#E30A17', blue: '#2F6BFF', accent: '#E30A17', text: '#FFFFFF', muted: '#9AA3AD' };
 
 let logoImg = null;
 export function setLogo(img) { logoImg = img; }
 
-export function drawField(ctx, v) {
+export function drawField(ctx, v, field = null, img = null) {
   ctx.fillStyle = '#0C0E10';
   ctx.fillRect(0, 0, v.width, v.height);
   const a = fieldToCanvas({ x: 0, y: v.fieldH }, v);
   const w = v.fieldW * v.scale, h = v.fieldH * v.scale;
+  if (field && field.corners && img && img.complete && img.naturalWidth) {
+    // real field render, lined up on the field corners (walls show around the edge)
+    const r = imageRect(field, v, img.naturalWidth, img.naturalHeight);
+    ctx.drawImage(img, r.x, r.y, r.w, r.h);
+    ctx.fillStyle = 'rgba(12,14,16,.22)'; // dim a little so paths and markers stand out
+    ctx.fillRect(a.px, a.py, w, h);
+    ctx.strokeStyle = 'rgba(232,232,232,.5)'; ctx.lineWidth = 1;
+    ctx.strokeRect(a.px, a.py, w, h);
+    drawAxisLabels(ctx, v, a, h);
+    return;
+  }
   ctx.fillStyle = C.carpet;
   ctx.fillRect(a.px, a.py, w, h);
 
@@ -43,7 +55,10 @@ export function drawField(ctx, v) {
   // border
   ctx.strokeStyle = C.line; ctx.lineWidth = 2;
   ctx.strokeRect(a.px, a.py, w, h);
-  // axis labels
+  drawAxisLabels(ctx, v, a, h);
+}
+
+function drawAxisLabels(ctx, v, a, h) {
   ctx.fillStyle = C.muted; ctx.font = '11px Segoe UI';
   for (let x = 0; x <= Math.floor(v.fieldW); x += 2) { const p = fieldToCanvas({ x, y: 0 }, v); ctx.fillText(`${x}m`, p.px + 2, a.py + h + 13); }
 }

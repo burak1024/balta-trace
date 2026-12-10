@@ -168,3 +168,7 @@ select.mode { padding: 4px; font-size: 11px; }
 .chk .sub { margin: 2px 0 0 !important; }
 .chk .btn { padding: 5px 10px; font-size: 12px; white-space: nowrap; }
 .chkok summary { color: var(--muted); cursor: pointer; font-size: 12px; margin-top: 4px; }
+
+/* field picker (top bar) */
+.fieldpick { display: flex; align-items: center; gap: 6px; margin-right: 10px; color: var(--muted, #9AA3AD); font-size: 12px; }
+.fieldpick select { background: #1B1F24; color: #fff; border: 1px solid #2B3138; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }

@@ -1,5 +1,6 @@
 // Balta Trace renderer entry: shared store, tabs, render loop.
 import { makeView } from '../core/geometry.js';
+import { FIELDS, getField } from '../core/fields.js';
 import { drawField, drawTrail, drawMarkers, drawRobot, drawPath, setLogo } from './field.js';
 import * as projectPanel from './project.js';
 import * as recordPanel from './record.js';
@@ -7,7 +8,7 @@ import * as editPanel from './edit.js';
 import * as settingsPanel from './settings.js';
 import * as robot from './robot.js';
 import * as checkup from './checkup.js';
-import { bootProjects, showProjectsHome } from './projects.js';
+import { bootProjects, showProjectsHome, saveProj } from './projects.js';
 import { showTutorial } from './tutorial.js';
 
 const PANELS = { project: projectPanel, record: recordPanel, edit: editPanel, settings: settingsPanel };
@@ -37,6 +38,20 @@ export const store = {
   path: null,      // PathPlanner path JSON being edited
   pathName: 'Recorded Path',
 };
+
+// The field being shown: the open project's choice, else the last one picked.
+export function currentField() { return getField((store.proj && store.proj.field) || store.settings.field); }
+export function setField(id) {
+  if (store.proj) { store.proj.field = id; saveProj(); }
+  store.settings.field = id; saveSettings();
+  resize();
+}
+const fieldImgs = {};
+function fieldImage(f) {
+  if (!f.image) return null;
+  if (!fieldImgs[f.id]) { const img = new Image(); img.src = f.image; fieldImgs[f.id] = img; }
+  return fieldImgs[f.id];
+}
 
 export function saveSettings() {
   try { localStorage.setItem('bt.settings', JSON.stringify(store.settings)); } catch { /* ignore */ }
@@ -85,6 +100,8 @@ export function refreshStatus() {
     poseEl.textContent = store.conn === 'connected' ? `No pose data on ${store.settings.poseTopic}` : 'Pose: —';
     poseEl.className = store.conn === 'connected' ? 'warn' : '';
   }
+  const fs = $('fieldSel'), fid = currentField().id;
+  if (fs.value !== fid && document.activeElement !== fs) fs.value = fid;
   $('stPad').textContent = (store.padConnected ? 'Controller: connected' : 'No controller') + (store.fakeRobot ? ' · driving practice robot' : '');
   const dot = $('connDot');
   dot.className = `dot ${store.conn}`;
@@ -96,13 +113,16 @@ function resize() {
   const dpr = window.devicePixelRatio || 1;
   canvas.width = r.width * dpr; canvas.height = r.height * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  store.view = makeView(r.width, r.height, 28);
+  const f = currentField();
+  store.view = { ...makeView(r.width, r.height, 28, f.w, f.h), fieldId: f.id };
 }
 
 function frame() {
+  if (store.view && store.view.fieldId !== currentField().id) resize();
   const v = store.view;
   if (v) {
-    drawField(ctx, v);
+    const f = currentField();
+    drawField(ctx, v, f, fieldImage(f));
     const panel = PANELS[store.tab];
     if (panel.draw) panel.draw(ctx, v);
     else {
@@ -130,6 +150,9 @@ window.addEventListener('keydown', (e) => { const p = PANELS[store.tab]; if (p.k
 // boot
 const logo = new Image(); logo.src = 'assets/logo.svg'; setLogo(logo);
 $('team').value = store.settings.team;
+$('fieldSel').innerHTML = FIELDS.map((f) => `<option value="${f.id}">${f.name}</option>`).join('');
+$('fieldSel').value = currentField().id;
+$('fieldSel').addEventListener('change', () => { setField($('fieldSel').value); $('fieldSel').blur(); });
 $('team').addEventListener('change', () => {
   const t = parseInt($('team').value, 10);
   if (t > 0) { store.settings.team = t; saveSettings(); for (const p of MODULES) if (p.onTeamChange) p.onTeamChange(); }

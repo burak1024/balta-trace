@@ -75,6 +75,10 @@ The app opens with a short **tutorial**, then the **Projects** screen.
 
 > The Driver Station and Balta Trace both read the controller at the same time. Keep the DS open and the robot enabled while recording.
 
+## Fields
+
+Pick the field in the top bar: **2026 REBUILT** (with or without fuel), **2025 REEFSCAPE**, **2024 CRESCENDO**, or a plain grid. Each project remembers its field, and paths are drawn at that field's real size (REEFSCAPE is 17.55 m long). Field images and their calibration come from [Elastic](https://github.com/Gold872/elastic-dashboard) (MIT), which takes them from the Chief Delphi top-down field renders.
+
 ## Robot requirements
 
 - CTRE Phoenix 6 swerve from Tuner X (`CommandSwerveDrivetrain`), with the generated `Telemetry` registered

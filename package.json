@@ -1,7 +1,7 @@
 {
   "name": "balta-trace",
   "productName": "Balta Trace",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Drive-to-record path planner for FRC 10213 BALTA, outputs PathPlanner files",
   "main": "main.cjs",
   "type": "module",
