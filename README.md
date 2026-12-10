@@ -117,6 +117,15 @@ find your pose topic, and paste it into **Settings → Pose topic**.
   **Reset to spawn** puts the practice robot back there at any time. (This moves the practice robot only; a real WPILib sim starts wherever your robot code starts it.)
 - **Fake robot from a terminal:** `npm run fake-robot` starts the same fake robot; it drives a figure-eight until Balta Trace connects. Set the address to `localhost`.
 
+## Releases
+
+Every push to `main` runs **CI** (`.github/workflows/ci.yml`): the tests on Windows and Linux.
+When CI passes, **Release** (`.github/workflows/release.yml`) checks the `version` in `package.json`.
+If there is no `v<version>` tag yet, it builds `Balta Trace Setup <version>.exe` and publishes a GitHub release with it.
+
+To ship a new version: change `"version"` in `package.json` (for example `0.6.0` → `0.6.1`) and push to `main`.
+Pushes that keep the same version only run the tests.
+
 ## Development
 
 ```powershell
