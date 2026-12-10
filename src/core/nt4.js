@@ -1,9 +1,10 @@
-// Minimal NetworkTables 4 client (subscribe-only) + robot pose decoding.
+// Minimal NetworkTables 4 client (subscribe + simple publish) + robot pose decoding.
 // WebSocket implementation and msgpack decodeMulti are injected so this runs in tests and in Electron.
 
 export class NT4Client {
-  constructor(url, { WebSocketImpl, decodeMulti }) {
-    this.url = url; this.WS = WebSocketImpl; this.decodeMulti = decodeMulti;
+  constructor(url, { WebSocketImpl, decodeMulti, encode }) {
+    this.url = url; this.WS = WebSocketImpl; this.decodeMulti = decodeMulti; this.encode = encode;
+    this.pubs = new Map(); this.nextPubUid = 1;
     this.ws = null; this.subs = new Map(); this.idToName = new Map(); this.types = new Map();
     this.statusCbs = []; this.status = 'disconnected'; this.nextUid = 1; this.closed = false;
     this.fakeRobot = false; // set when the Balta Trace fake robot says hello
@@ -19,6 +20,24 @@ export class NT4Client {
   }
   sendSubscribe(topic, uid) {
     this.ws.send(JSON.stringify([{ method: 'subscribe', params: { topics: [topic], subuid: uid, options: { periodic: 0.02, all: false } } }]));
+  }
+
+  // Publish a topic (re-announced after every reconnect). Values are sent with setValue().
+  publish(name, type) {
+    if (this.pubs.has(name)) return;
+    const pub = { uid: this.nextPubUid++, type };
+    this.pubs.set(name, pub);
+    if (this.status === 'connected') this.sendPublish(name, pub);
+  }
+  sendPublish(name, pub) {
+    this.ws.send(JSON.stringify([{ method: 'publish', params: { name, pubuid: pub.uid, type: pub.type, properties: {} } }]));
+  }
+  // Send a value for a published topic. Returns false when it could not be sent.
+  setValue(name, value) {
+    const pub = this.pubs.get(name);
+    if (!pub || this.status !== 'connected' || !this.ws || !this.encode) return false;
+    this.ws.send(this.encode([pub.uid, 0, NT_TYPE_IDS[pub.type], value]));
+    return true;
   }
 
   // Send a raw text message (used only for the fake robot's 'bt-drive').
@@ -46,6 +65,7 @@ export class NT4Client {
     ws.onopen = () => {
       if (!live()) return;
       this.setStatus('connected');
+      for (const [name, p] of this.pubs) this.sendPublish(name, p);
       for (const [topic, e] of this.subs) this.sendSubscribe(topic, e.uid);
     };
     ws.onclose = () => { if (!live()) return; this.idToName.clear(); this.fakeRobot = false; this.setStatus('disconnected'); };
@@ -76,6 +96,8 @@ export class NT4Client {
     this.setStatus('disconnected');
   }
 }
+
+const NT_TYPE_IDS = { boolean: 0, double: 1, int: 2, float: 3, string: 4, 'double[]': 17, 'int[]': 18, 'string[]': 20 };
 
 // Decode a pose value: double[] [x, y, deg] (CTRE /Pose/robotPose) or struct:Pose2d (x, y, radians, little-endian).
 export function decodePose(type, value) {

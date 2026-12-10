@@ -1,5 +1,6 @@
 // Robot link: keeps an NT4 connection to 10.TE.AM.2, auto-reconnects, and feeds the pose + gamepads into the store.
-import { decodeMulti } from '../../node_modules/@msgpack/msgpack/dist.esm/index.mjs';
+import { decodeMulti, encode } from '../../node_modules/@msgpack/msgpack/dist.esm/index.mjs';
+import { BRIDGE, ALLIANCE_TOPIC, effectiveAlliance, flipPose, requestText } from '../core/bridge.js';
 import { store, saveSettings, currentField } from './app.js';
 import { resolveSpawn, spawnMessage } from '../core/spawn.js';
 import { onTopicChange } from './settings.js';
@@ -14,11 +15,17 @@ function start() {
   stop();
   const host = (store.settings.address || '').trim() || teamToAddress(store.settings.team);
   const url = `ws://${host.includes(':') ? host : `${host}:5810`}/nt/balta-trace`; // "localhost:5899" picks a port
-  const c = new NT4Client(url, { WebSocketImpl: WebSocket, decodeMulti });
+  const c = new NT4Client(url, { WebSocketImpl: WebSocket, decodeMulti, encode });
   client = c;
+  // Balta Trace bridge (robot code's BaltaTraceBridge, or the practice robot) and the robot's alliance
+  c.publish(BRIDGE.target, 'double[]');
+  c.publish(BRIDGE.request, 'string');
+  c.subscribe(BRIDGE.status, (v) => { if (client === c) { store.bridgeStatus = String(v); store.bridgeSeen = true; } });
+  c.subscribe(ALLIANCE_TOPIC, (v) => { if (client === c) store.robotIsRed = !!v; });
   c.onStatus((s) => {
     if (client !== c) return; // a replaced client must not touch state or reconnect
     store.conn = s;
+    if (s !== 'connected') { store.bridgeSeen = false; store.bridgeStatus = ''; store.robotIsRed = undefined; }
     if (s === 'disconnected' && !c.closed) { clearTimeout(retry); retry = setTimeout(() => { if (client === c && !c.closed) c.connect(); }, 1000); }
   });
   watcher = new PoseWatcher(c, store.settings.poseTopic);
@@ -58,10 +65,34 @@ export function tick() {
 // Spawn point of the open project (see core/spawn.js).
 let spawnedClient = null;
 export function currentSpawn() { return resolveSpawn(store.proj && store.proj.spawn, store.path); }
+
+// Alliance the robot plays on: the project's choice, or the robot's /FMSInfo/IsRedAlliance on "auto".
+export function alliance() { return effectiveAlliance((store.proj && store.proj.alliance) || 'auto', store.robotIsRed); }
+
+// Where the robot should start. Paths are stored from the blue side, so on red the start of the
+// open path is flipped the way PathPlannerLib flips it. Simulation start and custom points are
+// real field positions and are used as they are.
+export function startPose() {
+  const p = currentSpawn();
+  const fromPath = store.proj && store.proj.spawn && store.proj.spawn.mode === 'path' && store.path;
+  return fromPath && alliance() === 'red' ? flipPose(p, currentField()) : p;
+}
+
+// Ask the robot (BaltaTraceBridge) or the practice robot to 'reset' its pose to the start, 'goto' it, or 'cancel'.
+// Returns null when sent, or a reason it wasn't.
+let reqSeq = Date.now();
+export function bridgeRequest(action) {
+  if (!client || client.status !== 'connected') return 'Not connected to a robot';
+  if (!client.fakeRobot && !store.bridgeSeen) return 'The robot code has no BaltaTraceBridge yet (see README: Start position)';
+  const p = startPose();
+  if (action !== 'cancel') client.setValue(BRIDGE.target, [p.x, p.y, p.rotDeg]);
+  client.setValue(BRIDGE.request, requestText(++reqSeq, action));
+  return null;
+}
 // Put the practice robot on the spawn point. Returns false when no practice robot is connected.
 export function sendSpawn() {
   if (!client || !client.fakeRobot || client.status !== 'connected') return false;
-  client.sendText('bt-spawn', spawnMessage(currentSpawn(), currentField()));
+  client.sendText('bt-spawn', spawnMessage(startPose(), currentField()));
   spawnedClient = client;
   return true;
 }

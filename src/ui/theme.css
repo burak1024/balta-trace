@@ -189,3 +189,12 @@ select.mode { padding: 4px; font-size: 11px; }
 .diff .ln { color: #9AA3AD; font-size: 11px; margin-top: 4px; }
 .diff .del { color: #FF7B7B; white-space: pre; }
 .diff .add { color: #6BE38F; white-space: pre; }
+
+/* trench & bump warnings, alliance tag */
+.zw { display: grid; grid-template-columns: 20px 1fr; gap: 6px; padding: 6px 8px; border-radius: 6px; margin: 4px 0; background: #1B1F24; font-size: 12px; border-left: 3px solid var(--line); }
+.zw.warn { border-left-color: var(--warn); }
+.zw.error { border-left-color: var(--danger); }
+.zw.ok { border-left-color: var(--ok); }
+.zw .btn { margin-top: 4px; padding: 3px 8px; font-size: 11px; }
+.tag.ally.red { background: #C62828; }
+.tag.ally.blue { background: #2F6BFF; }

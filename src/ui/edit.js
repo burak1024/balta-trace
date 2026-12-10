@@ -1,5 +1,7 @@
 // Edit tab: PathPlanner-style editor for the recorded path, plus Save to the robot project.
-import { store, status, renderSide } from './app.js';
+import { store, status, renderSide, currentField } from './app.js';
+import { saveProj } from './projects.js';
+import { fieldZones, zoneWarnings, slowZoneFor, TRENCH_CLEARANCE_CM, BUMP_HEIGHT_CM, BUMP_SLOW_MPS } from '../core/zones.js';
 import { drawPath, drawTrail, drawMarkers, drawRobot } from './field.js';
 import { fieldToCanvas, canvasToField } from '../core/geometry.js';
 import { pointOnPath } from '../core/bezier.js';
@@ -120,7 +122,12 @@ function removeWaypoint(i) {
   const shift = (pos) => shiftForDelete(pos, i, last + 1);
   p.eventMarkers.forEach((m) => { m.waypointRelativePos = r4(shift(m.waypointRelativePos)); if (m.endWaypointRelativePos != null) { m.endWaypointRelativePos = r4(shift(m.endWaypointRelativePos)); if (m.endWaypointRelativePos <= m.waypointRelativePos) m.endWaypointRelativePos = null; } });
   p.rotationTargets = p.rotationTargets.map((t) => ({ ...t, waypointRelativePos: r4(shift(t.waypointRelativePos)) })).filter((t) => t.waypointRelativePos > 0 && t.waypointRelativePos < last);
+  shiftZones(p, shift);
   sel = null; renderSide();
+}
+function shiftZones(p, shift) {
+  p.constraintZones = (p.constraintZones || []).map((z) => ({ ...z, minWaypointRelativePos: r4(shift(z.minWaypointRelativePos)), maxWaypointRelativePos: r4(shift(z.maxWaypointRelativePos)) }))
+    .filter((z) => z.maxWaypointRelativePos > z.minWaypointRelativePos);
 }
 const mid = (a, b, f) => ({ x: r4(a.x + (b.x - a.x) * f), y: r4(a.y + (b.y - a.y) * f) });
 
@@ -136,12 +143,41 @@ function insertWaypointAfter(i) {
   const shift = (pos) => shiftForInsert(pos, i);
   p.eventMarkers.forEach((m) => { m.waypointRelativePos = r4(shift(m.waypointRelativePos)); if (m.endWaypointRelativePos != null) { m.endWaypointRelativePos = r4(shift(m.endWaypointRelativePos)); if (m.endWaypointRelativePos <= m.waypointRelativePos) m.endWaypointRelativePos = null; } });
   p.rotationTargets.forEach((t) => { t.waypointRelativePos = r4(shift(t.waypointRelativePos)); });
+  shiftZones(p, shift);
   sel = { i: i + 1, k: 'anchor' }; renderSide();
 }
 
 function removeMarker(idx) { snapshot(); store.path.eventMarkers.splice(idx, 1); sel = null; renderSide(); }
 
 // ---------- side panel ----------
+// ---------- trench & bump (2026) ----------
+const ZICON = { ok: '✅', warn: '⚠️', error: '⛔' };
+let zoneWarns = [];
+function zonesSection(p) {
+  if (!fieldZones(currentField()).length) return '';
+  const h = store.proj && store.proj.robotHeightCm;
+  zoneWarns = zoneWarnings(p, currentField(), { robotHeightCm: h });
+  const zones = p.constraintZones || [];
+  return `<div class="section"><h3>Trench &amp; bump</h3>
+    <div class="field"><label>Robot height (cm)</label><input type="number" step="1" min="0" id="rHeight" value="${h ? esc(h) : ''}" placeholder="tallest point"></div>
+    ${zoneWarns.map((w, i) => `<div class="zw ${w.level}"><span>${ZICON[w.level]}</span><div>${esc(w.text)}${w.fix === 'slow' ? `<div><button class="btn" data-zfix="${i}">Slow down here (${BUMP_SLOW_MPS} m/s)</button></div>` : ''}</div></div>`).join('')
+      || '<div class="sub">This path doesn\'t cross a TRENCH or BUMP.</div>'}
+    ${zones.length ? `<h3 style="margin-top:8px">Slow zones</h3>${zones.map((z, i) => `<div class="list-item"><span>${esc(z.name || 'Zone')} · ${esc(z.constraints && z.constraints.maxVelocity)} m/s</span><span><span class="tag">${esc(z.minWaypointRelativePos)}–${esc(z.maxWaypointRelativePos)}</span> <button class="btn" data-zdel="${i}" title="Remove">✕</button></span></div>`).join('')}` : ''}
+    <p class="sub">TRENCH opening: ${TRENCH_CLEARANCE_CM} cm (22.25 in) tall, 1.28 m wide. BUMP: ${BUMP_HEIGHT_CM} cm tall, 15° ramps. Areas are drawn on the field; positions are approximate.</p>
+  </div>`;
+}
+function wireZones(el, p) {
+  const hIn = el.querySelector('#rHeight');
+  if (hIn) hIn.addEventListener('change', () => { const v = parseFloat(hIn.value); if (store.proj) { store.proj.robotHeightCm = v > 0 ? v : null; saveProj(); } renderSide(); });
+  el.querySelectorAll('[data-zfix]').forEach((b) => b.addEventListener('click', () => {
+    const w = zoneWarns[+b.dataset.zfix];
+    snapshot();
+    (p.constraintZones ||= []).push(slowZoneFor(p, w));
+    status('Added a slow zone over the BUMP'); renderSide();
+  }));
+  el.querySelectorAll('[data-zdel]').forEach((b) => b.addEventListener('click', () => { snapshot(); p.constraintZones.splice(+b.dataset.zdel, 1); renderSide(); }));
+}
+
 export function render(el) {
   const p = store.path;
   if (!p) {
@@ -155,7 +191,7 @@ export function render(el) {
   const m = sel && sel.marker !== undefined ? p.eventMarkers[sel.marker] : null;
   el.innerHTML = `
     <h2>Edit Path</h2>
-    <p class="sub">Drag points on the field. <span class="btnkey">Del</span> removes the selection, <span class="btnkey">Ctrl+Z</span> undoes.</p>
+    <p class="sub">Drag points on the field. <span class="btnkey">Del</span> removes the selection, <span class="btnkey">Ctrl+Z</span> undoes. Paths are shown from the blue side; on red PathPlanner flips them.</p>
     ${w ? `<div class="section"><h3>Waypoint ${sel.i + 1} of ${p.waypoints.length}</h3>
       <div class="field"><label>X (m)</label><input type="number" step="0.01" id="wx" value="${esc(w.anchor.x)}"></div>
       <div class="field"><label>Y (m)</label><input type="number" step="0.01" id="wy" value="${esc(w.anchor.y)}"></div>
@@ -174,6 +210,7 @@ export function render(el) {
       <div class="field"><label>End (°)</label><input type="number" step="1" id="rEnd" value="${esc(p.goalEndState.rotation)}"></div>
       ${p.rotationTargets.map((t, i) => `<div class="field"><label>Target @ ${esc(t.waypointRelativePos)}</label><div class="row"><input type="number" step="1" data-rt="${i}" value="${esc(t.rotationDegrees)}"><button class="btn" data-rtdel="${i}" title="Remove">✕</button></div></div>`).join('')}
     </div>
+    ${zonesSection(p)}
     <div class="section"><h3>Constraints</h3>
       <div class="field"><label>Max vel (m/s)</label><input type="number" step="0.1" data-gc="maxVelocity" value="${esc(gc.maxVelocity)}"></div>
       <div class="field"><label>Max accel (m/s²)</label><input type="number" step="0.1" data-gc="maxAcceleration" value="${esc(gc.maxAcceleration)}"></div>
@@ -219,6 +256,7 @@ export function render(el) {
   on('#pName', 'change', (e) => { store.pathName = sanitizeName(e.target.value); e.target.value = store.pathName; });
   on('#alsoAuto', 'change', (e) => { alsoAuto = e.target.checked; });
   on('#save', 'click', save);
+  wireZones(el, p);
   on('#copy', 'click', () => { navigator.clipboard.writeText(snippet); status('Copied NamedCommands to clipboard'); });
   on('#close', 'click', async () => { if (await window.balta.confirm('Close this path? Unsaved changes are lost.')) { store.path = null; store.liveTrail = []; store.liveMarkers = []; sel = null; renderSide(); } });
 }
@@ -256,7 +294,20 @@ async function listExisting(host) {
   if (!store.project.dir) { host.innerHTML = ''; return; }
   const dir = await window.balta.joinPath(store.project.dir, 'src', 'main', 'deploy', 'pathplanner', 'paths');
   const files = (await window.balta.listDir(dir)).filter((f) => f.endsWith('.path'));
-  host.innerHTML = `<div class="section"><h3>Paths in project</h3>${files.map((f) => `<div class="list-item" data-f="${esc(f)}"><span>${esc(f.replace(/\.path$/, ''))}</span></div>`).join('') || '<div class="sub">No paths yet</div>'}</div>`;
+  host.innerHTML = `<div class="section"><h3>Paths in project</h3>${files.map((f) => `<div class="list-item" data-f="${esc(f)}"><span>${esc(f.replace(/\.path$/, ''))}</span><button class="btn" data-del="${esc(f)}" title="Move to the Recycle Bin">🗑</button></div>`).join('') || '<div class="sub">No paths yet</div>'}</div>`;
+  host.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const name = b.dataset.del.replace(/\.path$/, '');
+    const plan = await window.balta.deletePath(store.project.dir, name, false);
+    if (plan.error) { status(plan.error, true); return; }
+    const lines = [`${name}.path`, ...(plan.autoFile ? [`${name}.auto`] : [])];
+    const others = plan.usedBy.length ? `\n\nAlso used by: ${plan.usedBy.join(', ')}. Those autos will stop working until you fix them in PathPlanner.` : '';
+    if (!(await window.balta.confirm(`Move to the Recycle Bin?\n\n${lines.join('\n')}${others}`))) return;
+    const r = await window.balta.deletePath(store.project.dir, name, true);
+    if (r.error) { status(`Could not delete: ${r.error}`, true); return; }
+    status(`Moved ${lines.join(' and ')} to the Recycle Bin`);
+    listExisting(host);
+  }));
   host.querySelectorAll('[data-f]').forEach((n) => n.addEventListener('click', async () => {
     const text = await window.balta.readText(await window.balta.joinPath(dir, n.dataset.f));
     try {

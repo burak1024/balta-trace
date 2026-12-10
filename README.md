@@ -89,6 +89,44 @@ It works for both styles of code:
 
 Button combinations (`back().and(y())`) are left alone; change those by hand. **Deploy** the robot code afterwards so the robot uses the new button.
 
+## Start position (Record tab)
+
+Before recording, put the robot where the path should start. **Record → Start position**:
+
+- **Alliance**: *Auto* reads the robot's alliance (`/FMSInfo/IsRedAlliance`), or pick **Blue** / **Red**.
+  PathPlanner stores every path from the blue side and flips it on red (2026: rotated 180° around the field center).
+  If you record on **red**, Balta Trace flips the recording to the blue side when you click **Make path**, so it ends up right on both alliances.
+- **Start point**: the same choices as the practice robot's spawn: simulation start (0, 0), start of the open path (flipped on red), or a point you place on the field.
+- **⟲ Reset pose**: the robot's pose estimate jumps to the start point. Works in simulation, or on a real robot while it is **disabled** (it isn't moving).
+- **➜ Drive there**: the robot drives itself to the start with PathPlanner pathfinding (it goes around the HUBs using `deploy/pathplanner/navgrid.json`). The robot must be **enabled in teleop**. Touching the sticks stops it, and so does **■**.
+
+The practice robot does both by itself. A real robot or the WPILib simulator needs **`BaltaTraceBridge`** in the robot code:
+
+1. Copy [`robot/BaltaTraceBridge.java`](robot/BaltaTraceBridge.java) into your robot code (for example `frc/robot/lib/`) and fix the `package` line.
+2. Create it after the drivetrain and AutoBuilder are set up, and give it "the driver is using the sticks":
+   ```java
+   baltaTrace = new BaltaTraceBridge(drivetrain, () ->
+       Math.abs(driver.getLeftX()) > 0.15 || Math.abs(driver.getLeftY()) > 0.15 || Math.abs(driver.getRightX()) > 0.15);
+   ```
+3. Call `baltaTrace.periodic();` in `robotPeriodic()`, after `CommandScheduler.getInstance().run();`.
+
+It talks over NetworkTables: `/BaltaTrace/Target` (x, y, heading°), `/BaltaTrace/Request` and `/BaltaTrace/Status`.
+
+## Trench & bump (2026 REBUILT)
+
+On the 2026 fields the Record and Edit tabs draw the **TRENCH** (purple) and **BUMP** (amber) areas, and **Edit → Trench & bump** checks the path:
+
+| | Size (Game Manual 5.5 / 5.6) | What Balta Trace checks |
+|---|---|---|
+| TRENCH | opening **56.5 cm (22.25 in) tall**, 1.28 m wide | Robot height (set it once per project): too tall is an error. Enter it straight. |
+| BUMP | **16.5 cm tall**, 15° ramps, 1.85 m wide | Cross straight along the field, don't turn on it, don't run shooting events on it, and slow down: **Slow down here** adds a PathPlanner constraint zone at 1.5 m/s. |
+
+The positions across the field are approximate (the HUB width is assumed); the sizes are from the manual.
+
+## Deleting a path
+
+**Edit** (with no path open) lists the project's paths. **🗑** moves the path, and its own `.auto` if that auto only runs this path, to the Recycle Bin. If other autos use the path, Balta Trace names them first.
+
 ## Fields
 
 Pick the field in the top bar: **2026 REBUILT** (with or without fuel), **2025 REEFSCAPE**, **2024 CRESCENDO**, or a plain grid. Each project remembers its field, and paths are drawn at that field's real size (REEFSCAPE is 17.55 m long). Field images and their calibration come from [Elastic](https://github.com/Gold872/elastic-dashboard) (MIT), which takes them from the Chief Delphi top-down field renders.

@@ -1,5 +1,5 @@
 // Electron main process: window + file system bridge for the renderer.
-const { app, BrowserWindow, ipcMain, dialog, nativeTheme, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, nativeTheme, clipboard, shell } = require('electron');
 const { pathToFileURL } = require('url');
 const path = require('path');
 const fs = require('fs');
@@ -201,6 +201,43 @@ ipcMain.handle('changeCodeButton', async (_e, req) => {
     if (r.error) return { error: r.error, file };
     if (req.apply) fs.writeFileSync(file, r.src, 'utf8');
     return { ok: true, file, changes: r.changes, applied: !!req.apply };
+  } catch (err) { return { error: err.message }; }
+});
+
+// Delete a path (and its own .auto) by moving them to the Recycle Bin. apply=false only reports
+// what would happen: { autoFile: bool, usedBy: [other autos that use this path] }.
+ipcMain.handle('deletePath', async (_e, dir, name, apply) => {
+  try {
+    name = String(name);
+    if (!name || /[\\/]|\.\./.test(name)) return { error: 'Bad path name' };
+    const pp = path.join(path.resolve(String(dir)), 'src', 'main', 'deploy', 'pathplanner');
+    const pathFile = path.join(pp, 'paths', `${name}.path`);
+    if (!fs.existsSync(pathFile)) return { error: `${name}.path not found` };
+    const autosDir = path.join(pp, 'autos');
+    let autoFile = null;
+    const usedBy = [];
+    const pathsIn = (node, out = []) => {
+      if (Array.isArray(node)) node.forEach((n) => pathsIn(n, out));
+      else if (node && typeof node === 'object') {
+        if (node.type === 'path' && node.data && typeof node.data.pathName === 'string') out.push(node.data.pathName);
+        for (const v of Object.values(node)) pathsIn(v, out);
+      }
+      return out;
+    };
+    let autos = [];
+    try { autos = fs.readdirSync(autosDir).filter((f) => f.endsWith('.auto')); } catch { /* no autos */ }
+    for (const f of autos) {
+      let names = [];
+      try { names = pathsIn(JSON.parse(readOr(path.join(autosDir, f)))); } catch { continue; }
+      if (!names.includes(name)) continue;
+      if (f === `${name}.auto` && names.every((n) => n === name)) autoFile = path.join(autosDir, f);
+      else usedBy.push(f.replace(/\.auto$/, ''));
+    }
+    if (apply) {
+      await shell.trashItem(pathFile);
+      if (autoFile) await shell.trashItem(autoFile);
+    }
+    return { ok: true, autoFile: !!autoFile, usedBy };
   } catch (err) { return { error: err.message }; }
 });
 

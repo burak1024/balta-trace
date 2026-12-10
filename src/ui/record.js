@@ -1,7 +1,10 @@
 // Record tab: drive the robot; controller buttons and keyboard keys drop event markers / zones; then make a path.
-import { store, status, setHud, renderSide, showTab } from './app.js';
+import { store, status, setHud, renderSide, showTab, currentField } from './app.js';
 import { drawTrail, drawMarkers } from './field.js';
-import { readGamepads } from './robot.js';
+import { readGamepads, alliance, bridgeRequest } from './robot.js';
+import { renderSpawn, pointer as spawnPointer, key as spawnKey } from './project.js';
+import { saveProj } from './projects.js';
+import { ALLIANCES, flipRecording } from '../core/bridge.js';
 import { Recorder } from '../core/recorder.js';
 import { buttonIndices } from '../core/bindings.js';
 import { inputLabel, buttonLabel } from '../core/keys.js';
@@ -100,8 +103,27 @@ export function render(el) {
         <button class="btn" data-mark="${i}" style="padding:3px 8px;font-size:11px" title="Drop a point marker now">+</button>`).join('') || '<span class="sub" style="grid-column:1/-1">No events</span>'}</div>
       <p class="sub" style="margin-top:6px">Change inputs and modes in the Project tab. <b>+</b> drops a one-off marker.</p>
     </div>
+    <div class="section"><h3>Start position</h3>
+      <div class="row"><label>Alliance</label><select class="input" id="alSel">${ALLIANCES.map(([v, l]) => `<option value="${v}" ${v === ((store.proj && store.proj.alliance) || 'auto') ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <span class="tag ally ${alliance()}">${alliance() === 'red' ? 'RED' : 'BLUE'}</span></div>
+      ${alliance() === 'red' ? '<p class="sub">Recording on <b>red</b>: the path is saved from the blue side, and PathPlanner flips it back when the robot is red.</p>' : ''}
+      <div id="spawnHost"></div>
+      <div class="row" style="margin-top:6px">
+        <button class="btn" id="brReset" title="Simulation or disabled robot: move the pose estimate to the start">⟲ Reset pose</button>
+        <button class="btn" id="brGo" title="Robot enabled in teleop: PathPlanner drives it to the start">➜ Drive there</button>
+        <button class="btn" id="brStop" title="Stop driving there">■</button>
+      </div>
+      <div class="sub" id="brStatus">${esc(bridgeText())}</div>
+      <p class="sub"><b>Reset pose</b> works in simulation or on a disabled robot. <b>Drive there</b> needs the robot enabled in teleop; it avoids the HUBs, and touching the sticks stops it.</p>
+    </div>
     <div id="result"></div>`;
   el.querySelector('#recBtn').addEventListener('click', toggle);
+  if (store.proj) renderSpawn(el.querySelector('#spawnHost'));
+  el.querySelector('#alSel').addEventListener('change', (e) => { if (store.proj) { store.proj.alliance = e.target.value; saveProj(); } renderSide(); });
+  const ask = (action, done) => { const err = bridgeRequest(action); status(err || done, !!err); };
+  el.querySelector('#brReset').addEventListener('click', () => ask('reset', 'Asked the robot to reset its pose to the start'));
+  el.querySelector('#brGo').addEventListener('click', () => ask('goto', 'Asked the robot to drive to the start'));
+  el.querySelector('#brStop').addEventListener('click', () => ask('cancel', 'Asked the robot to stop'));
   el.querySelectorAll('[data-mark]').forEach((b) => b.addEventListener('click', () => {
     if (!rec) { status('Start recording first (● REC)', true); return; }
     rec.mark(performance.now(), legend[+b.dataset.mark].name);
@@ -125,18 +147,32 @@ function toggle() {
 
 function makePath() {
   const s = store.settings;
+  const red = alliance() === 'red';
   try {
-    const path = recordingToPath(last, { eps: s.eps, constraints: { maxVelocity: s.maxVelocity, maxAcceleration: s.maxAcceleration, maxAngularVelocity: s.maxAngularVelocity, maxAngularAcceleration: s.maxAngularAcceleration } });
+    const path = recordingToPath(red ? flipRecording(last, currentField()) : last, { eps: s.eps, constraints: { maxVelocity: s.maxVelocity, maxAcceleration: s.maxAcceleration, maxAngularVelocity: s.maxAngularVelocity, maxAngularAcceleration: s.maxAngularAcceleration } });
     setPath(path);
     showTab('edit');
+    if (red) status('Recorded on red: saved from the blue side (PathPlanner flips it back on red)');
   } catch (err) {
     status(err.message === 'Recording too short' ? 'Recording too short — drive at least 10 cm and try again' : `Could not make path: ${err.message}`, true);
   }
 }
 
 let lastReady = null;
+function bridgeText() {
+  if (store.conn !== 'connected') return 'Not connected to a robot.';
+  if (store.fakeRobot) return `Practice robot: ${store.bridgeStatus || 'ready'}`;
+  if (!store.bridgeSeen) return "⚠️ The robot code has no BaltaTraceBridge, so it can't reset or drive to the start. See README: Start position.";
+  return `Robot: ${store.bridgeStatus}`;
+}
+
+export function pointer(type, pt) { spawnPointer(type, pt); }
+export function key(e) { spawnKey(e); }
+
 export function tick() {
   if (store.tab !== 'record') return;
+  const bs = document.getElementById('brStatus');
+  if (bs) { const t = bridgeText(); if (bs.textContent !== t) bs.textContent = t; }
   if (rec) {
     const t = (performance.now() - startedAt) / 1000;
     const active = rec.liveZones().map((z) => z.name);
@@ -147,7 +183,7 @@ export function tick() {
       n.classList.toggle('on', r.inputs.some((i) => rec.inputDown.has(i)));
     });
   } else setHud('');
-  const ready = `${store.conn}|${store.poseStatus}|${store.padConnected}`;
+  const ready = `${store.conn}|${store.poseStatus}|${store.padConnected}|${alliance()}`;
   if (ready !== lastReady && !rec) { lastReady = ready; renderSide(); }
 }
 

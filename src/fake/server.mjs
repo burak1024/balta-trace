@@ -1,9 +1,10 @@
 // Fake robot NT4 server (used by the "Practice robot" button in the app and by tools/fake-robot.mjs).
 // Publishes /DriveState/Pose (struct:Pose2d) and /Pose/robotPose (double[]). It drives a figure-eight by itself
 // until Balta Trace sends a spawn point ('bt-spawn') or controller input ('bt-drive'); then it parks or
-// drives like a swerve robot.
+// drives like a swerve robot. It also answers the /BaltaTrace bridge topics like the robot code's
+// BaltaTraceBridge: "reset" puts it on /BaltaTrace/Target, "goto" drives it there.
 import { WebSocketServer } from 'ws';
-import { encode } from '@msgpack/msgpack';
+import { encode, decodeMulti } from '@msgpack/msgpack';
 import { stepPose } from '../core/sticks.js';
 
 export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
@@ -13,10 +14,22 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
       { name: '/DriveState/Pose', id: 1, type: 'struct:Pose2d' },
       { name: '/Pose/robotPose', id: 2, type: 'double[]' },
       { name: '/DriveState/Speeds', id: 3, type: 'struct:ChassisSpeeds' },
+      { name: '/BaltaTrace/Status', id: 4, type: 'string' },
     ];
     const t0 = Date.now();
     let manual = false, cmd = { vx: 0, vy: 0, omega: 0 }, lastCmd = 0;
     let pose = { x: 3, y: 4.03, heading: 0 }, field;
+    let target = null, lastReq = '', goto = null, status = 'ready', statusSeq = 0;
+    const setStatus = (s) => { status = s; statusSeq++; };
+    const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    function bridge(req) {
+      if (req === lastReq) return; lastReq = req;
+      const action = String(req).trim().split(/\s+/)[1] || '';
+      if (action === 'cancel') { goto = null; setStatus('stopped'); return; }
+      if (!target) { setStatus('refused: no target'); return; }
+      if (action === 'reset') { goto = null; pose = { ...target }; manual = true; cmd = { vx: 0, vy: 0, omega: 0 }; setStatus(`pose reset to ${target.x.toFixed(2)}, ${target.y.toFixed(2)}`); }
+      else if (action === 'goto') { goto = { ...target }; manual = true; setStatus(`driving to ${target.x.toFixed(2)}, ${target.y.toFixed(2)}`); }
+    }
     
     function auto(t) {
       const x = 8.27 + 5 * Math.sin(t * 0.4), y = 4.03 + 2.5 * Math.sin(t * 0.8);
@@ -25,15 +38,32 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
     const sim = setInterval(() => {
       if (!manual) { pose = auto((Date.now() - t0) / 1000); return; }
       const c = Date.now() - lastCmd > 300 ? { vx: 0, vy: 0, omega: 0 } : cmd; // stop if the app stops sending
+      if (goto && (c.vx || c.vy || c.omega)) { goto = null; setStatus('stopped'); } // the driver took over
+      if (goto) {
+        const dx = goto.x - pose.x, dy = goto.y - pose.y, d = Math.hypot(dx, dy), dh = wrap(goto.heading - pose.heading);
+        const v = Math.min(2, d / 0.02), w = Math.max(-4, Math.min(4, dh / 0.02));
+        pose = { x: pose.x + (d ? dx / d * v * 0.02 : 0), y: pose.y + (d ? dy / d * v * 0.02 : 0), heading: pose.heading + w * 0.02 };
+        if (d < 0.01 && Math.abs(dh) < 0.01) { pose = { ...goto }; goto = null; setStatus('arrived'); }
+        return;
+      }
       pose = stepPose(pose, c, 0.02, field);
     }, 20);
     
     wss.on('connection', (ws) => {
       log('clients', wss.clients.size);
       ws.send(JSON.stringify([{ method: 'bt-hello', params: { fakeRobot: true } }]));
-      const subscribed = new Set();
+      const subscribed = new Set(), pubNames = new Map();
+      let sentStatus = -1;
       ws.on('message', (data, isBinary) => {
-        if (isBinary) return;
+        if (isBinary) {
+          for (const msg of decodeMulti(new Uint8Array(data))) {
+            if (!Array.isArray(msg) || msg.length < 4) continue;
+            const name = pubNames.get(msg[0]), v = msg[3];
+            if (name === '/BaltaTrace/Target' && Array.isArray(v) && v.length >= 3 && v.every(Number.isFinite)) target = { x: v[0], y: v[1], heading: v[2] * Math.PI / 180 };
+            else if (name === '/BaltaTrace/Request' && typeof v === 'string') bridge(v);
+          }
+          return;
+        }
         let msgs; try { msgs = JSON.parse(data.toString()); } catch { return; }
         for (const m of msgs) {
           if (m.method === 'bt-spawn') {
@@ -52,6 +82,7 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
             if (!manual) { manual = true; log('controller driving — figure-eight off'); }
             continue;
           }
+          if (m.method === 'publish') { pubNames.set(m.params.pubuid, m.params.name); continue; }
           if (m.method !== 'subscribe') continue;
           const opts = m.params.options || {};
           const want = (t) => m.params.topics.some((q) => (opts.prefix ? t.name.startsWith(q) : t.name === q));
@@ -70,6 +101,7 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
           ws.send(encode([1, ts, 5, new Uint8Array(b)]));
         }
         if (subscribed.has(2)) ws.send(encode([2, ts, 17, [p.x, p.y, p.heading * 180 / Math.PI]]));
+        if (subscribed.has(4) && sentStatus !== statusSeq) { ws.send(encode([4, ts, 4, status])); sentStatus = statusSeq; }
       }, 20);
       ws.on('close', () => { clearInterval(timer); log('clients', wss.clients.size); });
     });

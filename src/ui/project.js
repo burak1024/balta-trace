@@ -192,7 +192,7 @@ function spawnChanged(msg) {
   if (msg || moved) status(msg || 'Practice robot moved to the spawn point');
   renderSide();
 }
-function renderSpawn(host) {
+export function renderSpawn(host) {
   const pr = store.proj;
   const sp = pr.spawn || { mode: 'sim' };
   const at = currentSpawn();

@@ -85,8 +85,26 @@ export function drawMarkers(ctx, v, markers) {
   }
 }
 
+// 2026 TRENCH (purple) and BUMP (amber) areas; labelled when strong.
+export function drawZones(ctx, v, zones, strong = false) {
+  for (const z of zones) {
+    const a = fieldToCanvas({ x: z.x0, y: z.y0 }, v), b = fieldToCanvas({ x: z.x1, y: z.y1 }, v);
+    const x = Math.min(a.px, b.px), y = Math.min(a.py, b.py), w = Math.abs(a.px - b.px), h = Math.abs(a.py - b.py);
+    const rgb = z.kind === 'bump' ? '245,180,0' : '170,120,255';
+    ctx.save();
+    ctx.fillStyle = `rgba(${rgb},${strong ? 0.2 : 0.08})`; ctx.fillRect(x, y, w, h);
+    ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(${rgb},${strong ? 0.9 : 0.45})`; ctx.strokeRect(x, y, w, h);
+    if (strong) {
+      ctx.translate(x + w / 2, y + h / 2); ctx.rotate(-Math.PI / 2);
+      ctx.font = '700 10px Segoe UI'; ctx.fillStyle = `rgba(${rgb},1)`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(z.kind === 'bump' ? 'BUMP' : 'TRENCH', 0, 0);
+    }
+    ctx.restore();
+  }
+}
+
 // Ghost robot where the practice robot will start.
-export function drawSpawn(ctx, v, pose, size = 0.85) {
+export function drawSpawn(ctx, v, pose, size = 0.85, label = 'Spawn') {
   if (!pose) return;
   const p = fieldToCanvas(pose, v);
   const s = size * v.scale;
@@ -101,7 +119,7 @@ export function drawSpawn(ctx, v, pose, size = 0.85) {
   ctx.beginPath(); ctx.moveTo(s / 2 + 6, 0); ctx.lineTo(s / 2 - s * 0.2, -s * 0.18); ctx.lineTo(s / 2 - s * 0.2, s * 0.18); ctx.fill();
   ctx.restore();
   ctx.font = '600 12px Segoe UI'; ctx.fillStyle = '#2ECC71';
-  ctx.fillText('Spawn', p.px + s / 2 + 8, p.py - s / 2);
+  ctx.fillText(label, p.px + s / 2 + 8, p.py - s / 2);
 }
 
 export function drawRobot(ctx, v, pose, color = C.accent, size = 0.85) {

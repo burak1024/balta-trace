@@ -1,7 +1,8 @@
 // Balta Trace renderer entry: shared store, tabs, render loop.
 import { makeView } from '../core/geometry.js';
 import { FIELDS, getField } from '../core/fields.js';
-import { drawField, drawTrail, drawMarkers, drawRobot, drawPath, drawSpawn, setLogo } from './field.js';
+import { drawField, drawTrail, drawMarkers, drawRobot, drawPath, drawSpawn, drawZones, setLogo } from './field.js';
+import { fieldZones } from '../core/zones.js';
 import * as projectPanel from './project.js';
 import * as recordPanel from './record.js';
 import * as editPanel from './edit.js';
@@ -123,6 +124,7 @@ function frame() {
   if (v) {
     const f = currentField();
     drawField(ctx, v, f, fieldImage(f));
+    if (store.tab === 'edit' || store.tab === 'record') drawZones(ctx, v, fieldZones(f), store.tab === 'edit');
     const panel = PANELS[store.tab];
     if (panel.draw) panel.draw(ctx, v);
     else {
@@ -130,7 +132,8 @@ function frame() {
       drawMarkers(ctx, v, store.liveMarkers);
       if (store.path) drawPath(ctx, v, store.path, null);
     }
-    if (store.tab === 'project' && store.proj) drawSpawn(ctx, v, robot.currentSpawn());
+    if (store.tab === 'project' && store.proj) drawSpawn(ctx, v, robot.startPose());
+    if (store.tab === 'record' && store.proj) drawSpawn(ctx, v, robot.startPose(), 0.85, 'Start');
     if (store.poseStatus === 'ok') drawRobot(ctx, v, store.pose);
   }
   for (const p of MODULES) if (p.tick) p.tick();
