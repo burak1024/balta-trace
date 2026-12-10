@@ -119,12 +119,29 @@ find your pose topic, and paste it into **Settings → Pose topic**.
 
 ## Releases
 
-Every push to `main` runs **CI** (`.github/workflows/ci.yml`): the tests on Windows and Linux.
-When CI passes, **Release** (`.github/workflows/release.yml`) checks the `version` in `package.json`.
-If there is no `v<version>` tag yet, it builds `Balta Trace Setup <version>.exe` and publishes a GitHub release with it.
+Every push to `main` runs **CI** (`.github/workflows/ci.yml`):
 
-To ship a new version: change `"version"` in `package.json` (for example `0.6.0` → `0.6.1`) and push to `main`.
-Pushes that keep the same version only run the tests.
+1. the tests, on Windows and Linux;
+2. a build check that packs the app on Windows and Linux.
+
+When CI passes, **Release** (`.github/workflows/release.yml`) reads `version` from `package.json`.
+If there is no `v<version>` tag yet, it builds both installers and publishes one GitHub release with:
+
+- `Balta-Trace-Setup-<version>.exe` — Windows installer
+- `Balta-Trace-<version>.AppImage` — Linux app
+
+To ship a new version: change `"version"` in `package.json` (for example `0.6.1` → `0.6.2`) and push to `main`.
+Pushes that keep the same version only run CI.
+
+### Running on Linux
+
+```bash
+chmod +x Balta-Trace-*.AppImage
+./Balta-Trace-*.AppImage
+```
+
+If it closes straight away with a "SUID sandbox" error (Ubuntu 24.04 and newer), start it with `--no-sandbox`.
+AppImages need FUSE; on Ubuntu install it with `sudo apt install libfuse2t64` (`libfuse2` on 22.04).
 
 ## Development
 
@@ -132,7 +149,8 @@ Pushes that keep the same version only run the tests.
 npm install
 npm start          # run the app
 npm test           # unit tests (Vitest)
-npm run dist       # build the Windows installer into dist/
+npm run dist        # Windows installer
+npm run dist:linux  # Linux AppImage (needs Linux or WSL)       # build the Windows installer into dist/
 ```
 
 > If `npm run dist` fails with an NSIS "could not open file" error, the folder path is too long for Windows.

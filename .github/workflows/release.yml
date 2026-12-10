@@ -1,8 +1,9 @@
 name: Release
 
 # Runs after CI finishes on main. If CI passed and package.json has a version
-# that has no v<version> tag yet, builds the Windows installer and publishes a
-# GitHub release with it. To release: bump "version" in package.json and push to main.
+# that has no v<version> tag yet, builds the Windows installer and the Linux
+# AppImage and publishes one GitHub release with both.
+# To release: bump "version" in package.json and push to main.
 on:
   workflow_run:
     workflows: [CI]
@@ -17,22 +18,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  check:
+    name: New version?
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
-    env:
-      SHA: ${{ github.event.workflow_run.head_sha }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      new: ${{ steps.ver.outputs.new }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-
-      - name: Is this a new version?
-        id: ver
+      - id: ver
         run: |
           V=$(node -p "require('./package.json').version")
           echo "version=$V" >> "$GITHUB_OUTPUT"
@@ -44,26 +41,58 @@ jobs:
             echo "v$V is new - building a release."
           fi
 
+  build:
+    name: Build (${{ matrix.name }})
+    needs: check
+    if: needs.check.outputs.new == 'true'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            target: --win
+            files: dist/*.exe
+          - name: Linux
+            os: ubuntu-latest
+            target: --linux
+            files: dist/*.AppImage
+    runs-on: ${{ matrix.os }}
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false' # not code-signed
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
       - uses: actions/setup-node@v4
-        if: steps.ver.outputs.new == 'true'
         with:
           node-version: 22
           cache: npm
+      - run: npm ci
+      - run: npx electron-builder ${{ matrix.target }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
 
-      - name: Build the Windows installer
-        if: steps.ver.outputs.new == 'true'
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false' # not code-signed
-        run: |
-          npm ci
-          npx electron-builder --win --publish never
-
-      - name: Publish the GitHub release
-        if: steps.ver.outputs.new == 'true'
-        env:
-          V: ${{ steps.ver.outputs.version }}
-        run: |
-          gh release create "v$V" "dist/Balta Trace Setup $V.exe" \
+  publish:
+    name: Publish release
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      V: ${{ needs.check.outputs.version }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - run: ls -la out
+      - run: |
+          gh release create "v$V" out/* \
+            --repo "$GITHUB_REPOSITORY" \
             --target "$SHA" \
             --title "Balta Trace v$V" \
             --generate-notes

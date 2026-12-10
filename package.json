@@ -1,7 +1,7 @@
 {
   "name": "balta-trace",
   "productName": "Balta Trace",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Drive-to-record path planner for FRC 10213 BALTA, outputs PathPlanner files",
   "main": "main.cjs",
   "type": "module",
@@ -9,6 +9,7 @@
     "start": "electron .",
     "test": "vitest run",
     "dist": "electron-builder --win",
+    "dist:linux": "electron-builder --linux",
     "fake-robot": "node tools/fake-robot.mjs"
   },
   "build": {
@@ -25,7 +26,18 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Balta-Trace-Setup-${version}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "src/ui/assets/icon.png",
+      "category": "Development",
+      "executableName": "balta-trace",
+      "artifactName": "Balta-Trace-${version}.${ext}",
+      "synopsis": "Drive-to-record path planner for FRC, outputs PathPlanner files"
     }
   },
   "devDependencies": {
@@ -40,5 +52,6 @@
   "allowScripts": {
     "electron@33.4.11": true,
     "esbuild@0.21.5": true
-  }
+  },
+  "homepage": "https://github.com/burak1024/balta-trace"
 }
