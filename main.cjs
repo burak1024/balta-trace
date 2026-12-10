@@ -115,10 +115,42 @@ ipcMain.handle('scanRobot', (_e, dir) => {
   const f = { robotDir: dir, robotDirExists: !!dir && fs.existsSync(dir) };
   if (!f.robotDirExists) return f;
   f.hasBuildGradle = fs.existsSync(path.join(dir, 'build.gradle'));
-  f.containerPath = findFile(dir, 'RobotContainer.java');
+  // search the project's own sources first, so a nested copy of the project is never picked
+  const javaRoot = fs.existsSync(path.join(dir, 'src', 'main', 'java')) ? path.join(dir, 'src', 'main', 'java') : dir;
+  const find = (name) => findFile(javaRoot, name);
+  const rcPath = find('RobotContainer.java');
+  const robotPath = find('Robot.java');
+  const robotSrc = robotPath ? readOr(robotPath) : '';
+  // Some teams set the robot up in Robot.java and have no (or an unused) RobotContainer
+  f.setupInRobot = !!robotPath && !/new\s+RobotContainer\s*\(/.test(robotSrc) && /setDefaultCommand|\.onTrue\(|\.whileTrue\(/.test(robotSrc);
+  f.containerPath = f.setupInRobot ? robotPath : rcPath;
+  f.unusedContainer = f.setupInRobot && rcPath ? rcPath : null;
   f.containerSrc = f.containerPath ? readOr(f.containerPath) : '';
-  f.hasTuner = !!findFile(dir, 'TunerConstants.java');
-  const dt = findFile(dir, 'CommandSwerveDrivetrain.java');
+  // controller wrapper classes (switch over Xbox/PS4/PS5) and constants, for ports
+  f.extraSrc = '';
+  const walk = (d, depth = 0) => {
+    if (depth > 8) return;
+    let es = [];
+    try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of es) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory() && !SKIP_DIRS.has(e.name)) walk(p, depth + 1);
+      else if (e.isFile() && e.name.endsWith('.java')) {
+        const t = readOr(p);
+        if (/getHID\(\)/.test(t) && /switch\s*\(/.test(t)) f.extraSrc += '\n' + t;
+        if (e.name === 'Constants.java') f.constantsSrc = t;
+      }
+    }
+  };
+  if (javaRoot !== dir) walk(javaRoot);
+  // another robot project copy inside this one (e.g. OffSeasonCode/OffSeasonCode)
+  try { f.nestedCopy = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(dir, e.name, 'build.gradle'))).map((e) => path.join(dir, e.name))[0] || null; } catch { f.nestedCopy = null; }
+  const pkgOf = (p) => (p ? (readOr(p).match(/^\s*package\s+([\w.]+)\s*;/m) || [])[1] : null);
+  const tunerPath = find('TunerConstants.java');
+  f.hasTuner = !!tunerPath;
+  f.tunerPkg = pkgOf(tunerPath);
+  const dt = find('CommandSwerveDrivetrain.java');
+  f.drivetrainPkg = pkgOf(dt);
   f.hasDrivetrain = !!dt;
   f.autoBuilderConfigured = /AutoBuilder\s*\.\s*configure/.test((dt ? readOr(dt) : '') + f.containerSrc);
   let deps = [];
@@ -139,7 +171,8 @@ ipcMain.handle('createDeployDirs', (_e, dir) => {
 // Writes RobotContainer.java ONLY when the project has none, after the user confirms.
 ipcMain.handle('writeRobotContainer', async (e, dir, text) => {
   if (!dir || !fs.statSync(dir).isDirectory()) throw new Error('Robot folder not found');
-  if (findFile(dir, 'RobotContainer.java')) throw new Error('RobotContainer.java already exists — Balta Trace never overwrites it');
+  const jr = fs.existsSync(path.join(dir, 'src', 'main', 'java')) ? path.join(dir, 'src', 'main', 'java') : dir;
+  if (findFile(jr, 'RobotContainer.java')) throw new Error('RobotContainer.java already exists — Balta Trace never overwrites it');
   const target = path.join(dir, 'src', 'main', 'java', 'frc', 'robot', 'RobotContainer.java');
   const r = process.env.BT_AUTOCONFIRM ? { response: 1 } : await dialog.showMessageBox(BrowserWindow.fromWebContents(e.sender), {
     type: 'question', buttons: ['Cancel', 'Write file'], defaultId: 1, cancelId: 0, title: 'Balta Trace',

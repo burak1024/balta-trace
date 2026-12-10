@@ -1,6 +1,6 @@
 // Project tab: open the robot code folder, read bindings, and assign each event a controller button + keyboard key + mode.
 import { store, status, renderSide } from './app.js';
-import { parseBindings, parseControllerPorts, triggerMode, parseSticks } from '../core/bindings.js';
+import { parseBindings, parseControllerPorts, triggerMode, parseSticks, parseWrapperBindings, parseWrapperSticks, parseWrapperPorts, registeredCommands } from '../core/bindings.js';
 import { saveProj, showProjectsHome } from './projects.js';
 import { renderCheckup } from './checkup.js';
 import { describeSticks } from '../core/sticks.js';
@@ -34,21 +34,25 @@ export async function loadRobot() {
   store.codeSticks = null;
   if (containerPath) {
     const src = store.robot.containerSrc || '';
-    const sticks = parseSticks(src);
-    const portsAll = parseControllerPorts(src);
+    const extra = store.robot.extraSrc || '';
+    const ws = parseWrapperSticks(src, extra), cs = parseSticks(src);
+    const sticks = { drive: cs.drive || ws.drive, rotate: cs.rotate || ws.rotate };
+    const portsAll = { ...parseWrapperPorts(src, store.robot.constantsSrc || ''), ...parseControllerPorts(src) };
     if (sticks.drive && sticks.rotate) store.codeSticks = { drive: { pad: portsAll[sticks.drive.controller] ?? 0, stick: sticks.drive.stick }, rotate: { pad: portsAll[sticks.rotate.controller] ?? 0, axis: sticks.rotate.axis } };
     if (/CommandPS[45]Controller/.test(src) && store.proj && !store.proj.controllerTypeSet) store.proj.controllerType = 'ps4';
-    const ports = parseControllerPorts(src);
-    const parsed = parseBindings(src);
+    const ports = portsAll;
+    const parsed = [...parseBindings(src), ...parseWrapperBindings(src, extra)];
     const names = [...new Set(parsed.map((b) => b.controller))];
+    // a binding that runs the same command as a registered NamedCommand gets that name (e.g. "Intake")
+    const named = new Map(registeredCommands(src).map((r) => [r.expr, r.name]));
     bindings = parsed.map((b) => ({
       ...b,
       pad: ports[b.controller] ?? Math.max(0, names.indexOf(b.controller)),
-      event: commandToEventName(b.command),
+      event: named.get(b.command) || (b.wrapperCase ? b.wrapperCase.charAt(0).toUpperCase() + b.wrapperCase.slice(1) : commandToEventName(b.command)),
       mode: triggerMode(b.trigger),
       key: '',
     }));
-    if (!bindings.length) message = 'No button bindings found in RobotContainer.java — use custom events below.';
+    if (!bindings.length) message = `No button bindings found in ${store.robot.setupInRobot ? 'Robot.java' : 'RobotContainer.java'} — use custom events below.`;
   } else if (dir) {
     message = 'RobotContainer.java not found — see Checkup.';
   }

@@ -93,3 +93,110 @@ export function parseSticks(javaSource) {
     rotate: rot ? { controller: rot[1], axis: rot[2] + rot[3] } : null,
   };
 }
+
+// ---- controller wrapper classes (e.g. a "UniversalController" that switches Xbox/PS4/PS5) ----
+// Robot code:   controller.get(state.intaking).onTrue(...)
+// Wrapper:      case intaking -> switch (currentType) { case XBOX -> xbox.getHID().getAButton(); ... }
+const HID = {
+  AButton: 'a', BButton: 'b', XButton: 'x', YButton: 'y', CrossButton: 'a', CircleButton: 'b', SquareButton: 'x', TriangleButton: 'y',
+  LeftBumperButton: 'leftBumper', RightBumperButton: 'rightBumper', L1Button: 'leftBumper', R1Button: 'rightBumper',
+  LeftTriggerAxis: 'leftTrigger', RightTriggerAxis: 'rightTrigger', L2Axis: 'leftTrigger', R2Axis: 'rightTrigger', L2Button: 'leftTrigger', R2Button: 'rightTrigger',
+  BackButton: 'back', StartButton: 'start', ShareButton: 'back', CreateButton: 'back', OptionsButton: 'start',
+  LeftStickButton: 'leftStick', RightStickButton: 'rightStick', L3Button: 'leftStick', R3Button: 'rightStick',
+};
+
+// The `{ ... }` block of `case NAME -> switch (...) {`, or '' if none.
+function caseBlock(src, name) {
+  const m = new RegExp(String.raw`case\s+${name}\s*->\s*switch\s*\([^)]*\)\s*\{`).exec(src);
+  if (!m) return '';
+  let depth = 0;
+  for (let i = m.index + m[0].length - 1; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}' && --depth === 0) return src.slice(m.index + m[0].length, i);
+  }
+  return '';
+}
+// Prefer the XBOX case inside a block, else the first case.
+function preferredCase(block) {
+  const x = block.match(/case\s+XBOX\s*->([^;]*);/);
+  return x ? x[1] : (block.match(/case\s+\w+\s*->([^;]*);/) || [])[1] || '';
+}
+const xboxShort = { a: 'a', b: 'b', x: 'x', y: 'y', leftBumper: 'leftBumper', rightBumper: 'rightBumper', leftTrigger: 'leftTrigger', rightTrigger: 'rightTrigger', back: 'back', start: 'start' };
+
+function wrapperButton(wrapperSrc, name) {
+  const expr = preferredCase(caseBlock(wrapperSrc, name));
+  const hid = [...expr.matchAll(/\.get(\w+)\(\)/g)].map((h) => HID[h[1]]).find(Boolean); // skip getHID()
+  if (hid) return hid;
+  const trig = expr.match(/\.(\w+)\(\)\s*(?:\.getAsBoolean\(\))?\s*$/); // xbox.a()
+  if (trig) return xboxShort[trig[1]] || PS_ALIASES[trig[1]] || null;
+  return null;
+}
+
+export function parseWrapperBindings(javaSource, wrapperSrc) {
+  if (!javaSource || !wrapperSrc) return [];
+  const src = stripComments(javaSource), wsrc = stripComments(wrapperSrc);
+  const re = new RegExp(String.raw`(\w+)\.get\(\s*((?:\w+\.)*\w+)\s*\)\s*\.(${TRIGGERS.join('|')})\(`, 'g');
+  const out = [];
+  let m;
+  while ((m = re.exec(src))) {
+    const [, controller, arg, trigger] = m;
+    const name = arg.split('.').pop();
+    const button = wrapperButton(wsrc, name);
+    if (!button) continue;
+    const open = m.index + m[0].length - 1;
+    const close = matchParen(src, open);
+    if (close < 0) continue;
+    const command = src.slice(open + 1, close).replace(/\s+/g, ' ').trim();
+    out.push({ controller, button, trigger, command, isDrive: DRIVE_RE.test(command), use: !DRIVE_RE.test(command), wrapperCase: name });
+  }
+  return out;
+}
+
+export function parseWrapperSticks(javaSource, wrapperSrc) {
+  const src = stripComments(javaSource || ''), wsrc = stripComments(wrapperSrc || '');
+  const axisOf = (method) => {
+    const m = src.match(new RegExp(String.raw`${method}\(\s*-?\s*(\w+)\.get\(\s*(?:\w+\.)*(\w+)\s*\)`));
+    if (!m) return null;
+    const g = preferredCase(caseBlock(wsrc, m[2])).match(/get(Left|Right)([XY])\(\)/);
+    return g ? { controller: m[1], side: g[1], axis: g[1] + g[2] } : null;
+  };
+  const vx = axisOf('withVelocityX'), rot = axisOf('withRotationalRate');
+  return {
+    drive: vx ? { controller: vx.controller, stick: vx.side } : null,
+    rotate: rot ? { controller: rot.controller, axis: rot.axis } : null,
+  };
+}
+
+// Port number from `2` or a constant name like Constants.OperatorConstants.kDriverControllerPort.
+export function resolveConstant(src, expr) {
+  const e = String(expr || '').trim();
+  if (/^\d+$/.test(e)) return +e;
+  const name = e.split('.').pop();
+  const m = (src || '').match(new RegExp(String.raw`\b${name}\s*=\s*(\d+)\s*;`));
+  return m ? +m[1] : null;
+}
+
+// Wrapper controllers: `controller = new GameController(port, ...)` or a field initializer.
+export function parseWrapperPorts(javaSource, constantsSrc) {
+  const out = {};
+  const src = stripComments(javaSource || '');
+  for (const m of src.matchAll(/(\w+)\s*=\s*new\s+(\w+)\s*\(\s*([\w.]+)/g)) {
+    if (/^Command(?:Xbox|PS4|PS5|Generic)Controller$/.test(m[2])) continue;
+    const p = resolveConstant(constantsSrc, m[3]);
+    if (p !== null) out[m[1]] = p;
+  }
+  return out;
+}
+
+// NamedCommands.registerCommand("Intake", <expr>) -> [{ name, expr }]
+export function registeredCommands(javaSource) {
+  const src = stripComments(javaSource || '');
+  const out = [];
+  for (const m of src.matchAll(/NamedCommands\s*\.\s*registerCommand\s*\(\s*"((?:[^"\\]|\\.)*)"\s*,/g)) {
+    const open = src.indexOf('(', m.index);
+    const close = matchParen(src, open);
+    if (close < 0) continue;
+    out.push({ name: m[1], expr: src.slice(m.index + m[0].length, close).replace(/\s+/g, ' ').trim() });
+  }
+  return out;
+}

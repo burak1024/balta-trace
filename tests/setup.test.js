@@ -145,3 +145,11 @@ describe('fake robot driving', () => {
     expect(q.x).toBeGreaterThan(0.2); expect(q.y).toBeGreaterThan(0.2);
   });
 });
+
+describe('codegen import paths', () => {
+  it('uses the packages found in the project', () => {
+    const j = generateRobotContainer({ controllerType: 'xbox', sticks: STANDARD_STICKS, events: [], tunerPkg: 'frc.robot.subsystems.swerve.generated', drivetrainPkg: 'frc.robot.subsystems.swerve' });
+    expect(j).toContain('import frc.robot.subsystems.swerve.generated.TunerConstants;');
+    expect(j).toContain('import frc.robot.subsystems.swerve.CommandSwerveDrivetrain;');
+  });
+});

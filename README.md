@@ -29,6 +29,10 @@ The app opens with a short **tutorial**, then the **Projects** screen.
   - *Events not registered* → **Copy lines** with the `NamedCommands.registerCommand` lines to paste.
   - *No pose data* → **Find topic** searches the robot for a Pose2d topic.
   - Vendordeps, Tuner X files and AutoBuilder get step-by-step instructions.
+- **Robot set up in Robot.java?** Teams that build the robot in `Robot.java` (no RobotContainer) and use a controller
+  wrapper class (one that switches between Xbox/PS4/PS5, e.g. `controller.get(state.intaking).onTrue(...)`) are read too:
+  the buttons and sticks are taken from the wrapper's `case XBOX -> ...` lines, and each binding is named after the
+  NamedCommand that runs the same command.
 - **Practice robot:** Project tab → **Start practice robot**. A fake swerve robot runs inside the app and you
   **drive it with your controller using the project's drive sticks**. Stop it to go back to the real robot.
 

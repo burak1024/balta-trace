@@ -29,7 +29,8 @@ function codegenEvents() {
 }
 
 export function generatedContainer() {
-  return generateRobotContainer({ controllerType: store.proj.controllerType, sticks: store.proj.sticks || STANDARD_STICKS, events: codegenEvents() });
+  const r = store.robot || {};
+  return generateRobotContainer({ controllerType: store.proj.controllerType, sticks: store.proj.sticks || STANDARD_STICKS, events: codegenEvents(), tunerPkg: r.tunerPkg, drivetrainPkg: r.drivetrainPkg });
 }
 
 const FIXES = {

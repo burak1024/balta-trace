@@ -14,7 +14,11 @@ export function checkProject(f) {
     if (!f.hasBuildGradle) add('gradle', 'warn', 'Not a WPILib project (no build.gradle)', 'Make the project with WPILib VS Code (Create New Project → Java → Command Robot) or Tuner X (Swerve Project Generator), then pick that folder. Balta Trace can still write RobotContainer.java and the PathPlanner folders here.');
     else add('gradle', 'ok', 'WPILib project');
 
-    if (!f.containerPath) add('container', 'error', 'RobotContainer.java is missing', 'Balta Trace can write one with your drive sticks, mechanism buttons, NamedCommands and an auto chooser.', 'createContainer');
+    if (f.nestedCopy) add('nested', 'warn', 'Another robot project inside this folder', `${f.nestedCopy} has its own build.gradle — an old copy? Balta Trace only reads this folder's src/main/java. Delete or move the copy so nobody edits the wrong one.`);
+    if (f.setupInRobot) {
+      add('container', 'ok', 'Robot set up in Robot.java');
+      if (f.unusedContainer) add('unused', 'warn', 'RobotContainer.java is not used', `Robot.java builds the robot itself, so ${f.unusedContainer} is never run. Delete it, or move your setup into it.`);
+    } else if (!f.containerPath) add('container', 'error', 'RobotContainer.java is missing', 'Balta Trace can write one with your drive sticks, mechanism buttons, NamedCommands and an auto chooser.', 'createContainer');
     else add('container', 'ok', 'RobotContainer.java found');
 
     if (f.hasBuildGradle) {
@@ -40,7 +44,7 @@ export function checkProject(f) {
   else {
     add('events', 'ok', `${f.events.length} event${f.events.length === 1 ? '' : 's'}`);
     const missing = f.containerPath ? f.events.filter((e) => !(f.registered || []).includes(e)) : [];
-    if (missing.length) add('named', 'warn', 'Events not registered as NamedCommands', `Not in RobotContainer yet: ${missing.join(', ')}. Copy the lines and paste them before AutoBuilder.buildAutoChooser().`, 'copyNamed');
+    if (missing.length) add('named', 'warn', 'Events not registered as NamedCommands', `Not in RobotContainer yet: ${missing.join(', ')}. Copy the lines and paste them before AutoBuilder.buildAutoChooser()' + (f.setupInRobot ? ' in Robot.java.' : '.') + '`, 'copyNamed');
     else if (f.containerPath) add('named', 'ok', 'NamedCommands registered');
   }
 
