@@ -1,6 +1,7 @@
 // Robot link: keeps an NT4 connection to 10.TE.AM.2, auto-reconnects, and feeds the pose + gamepads into the store.
 import { decodeMulti } from '../../node_modules/@msgpack/msgpack/dist.esm/index.mjs';
-import { store, saveSettings } from './app.js';
+import { store, saveSettings, currentField } from './app.js';
+import { resolveSpawn, spawnMessage } from '../core/spawn.js';
 import { onTopicChange } from './settings.js';
 import { teamToAddress } from '../core/address.js';
 import { NT4Client, PoseWatcher, pickPoseTopic } from '../core/nt4.js';
@@ -54,11 +55,23 @@ export function tick() {
   driveFake(pads);
 }
 
+// Spawn point of the open project (see core/spawn.js).
+let spawnedClient = null;
+export function currentSpawn() { return resolveSpawn(store.proj && store.proj.spawn, store.path); }
+// Put the practice robot on the spawn point. Returns false when no practice robot is connected.
+export function sendSpawn() {
+  if (!client || !client.fakeRobot || client.status !== 'connected') return false;
+  client.sendText('bt-spawn', spawnMessage(currentSpawn(), currentField()));
+  spawnedClient = client;
+  return true;
+}
+
 // The practice (fake) robot drives like a swerve robot from the project's drive sticks.
 let lastDrive = 0;
 function driveFake(pads) {
   store.fakeRobot = !!(client && client.fakeRobot);
   if (!store.fakeRobot || !store.proj) return;
+  if (spawnedClient !== client) sendSpawn(); // a freshly connected practice robot starts at the spawn point
   const now = performance.now();
   if (now - lastDrive < 30) return;
   lastDrive = now;

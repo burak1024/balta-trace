@@ -94,7 +94,14 @@ find your pose topic, and paste it into **Settings → Pose topic**.
 ## Testing without a robot
 
 - **WPILib simulator:** run your robot code in sim and set **Settings → Robot address** to `localhost`.
-- **Fake robot:** `npm run fake-robot` starts a fake NT4 server that drives a figure-eight. Set the address to `localhost`.
+- **Practice robot:** **Project → ▶ Start practice robot** starts a fake swerve robot that you drive with your project's sticks.
+- **Spawn point:** in the same section, pick where the practice robot starts:
+  - **Simulation start (0, 0, 0°)**: where a fresh WPILib / CTRE swerve simulation starts, so practice runs match the sim.
+  - **Start of the path**: the first waypoint and start rotation of the path in the Edit tab.
+  - **Custom point**: type X, Y and heading, or click **Place on field**, click where the robot should stand and drag to aim it.
+
+  **Reset to spawn** puts the practice robot back there at any time. (This moves the practice robot only; a real WPILib sim starts wherever your robot code starts it.)
+- **Fake robot from a terminal:** `npm run fake-robot` starts the same fake robot; it drives a figure-eight until Balta Trace connects. Set the address to `localhost`.
 
 ## Development
 

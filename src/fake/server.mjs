@@ -1,6 +1,7 @@
 // Fake robot NT4 server (used by the "Practice robot" button in the app and by tools/fake-robot.mjs).
 // Publishes /DriveState/Pose (struct:Pose2d) and /Pose/robotPose (double[]). It drives a figure-eight by itself
-// until Balta Trace sends controller input ('bt-drive'); then it drives like a swerve robot.
+// until Balta Trace sends a spawn point ('bt-spawn') or controller input ('bt-drive'); then it parks or
+// drives like a swerve robot.
 import { WebSocketServer } from 'ws';
 import { encode } from '@msgpack/msgpack';
 import { stepPose } from '../core/sticks.js';
@@ -15,7 +16,7 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
     ];
     const t0 = Date.now();
     let manual = false, cmd = { vx: 0, vy: 0, omega: 0 }, lastCmd = 0;
-    let pose = { x: 3, y: 4.03, heading: 0 };
+    let pose = { x: 3, y: 4.03, heading: 0 }, field;
     
     function auto(t) {
       const x = 8.27 + 5 * Math.sin(t * 0.4), y = 4.03 + 2.5 * Math.sin(t * 0.8);
@@ -24,7 +25,7 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
     const sim = setInterval(() => {
       if (!manual) { pose = auto((Date.now() - t0) / 1000); return; }
       const c = Date.now() - lastCmd > 300 ? { vx: 0, vy: 0, omega: 0 } : cmd; // stop if the app stops sending
-      pose = stepPose(pose, c, 0.02);
+      pose = stepPose(pose, c, 0.02, field);
     }, 20);
     
     wss.on('connection', (ws) => {
@@ -35,6 +36,16 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
         if (isBinary) return;
         let msgs; try { msgs = JSON.parse(data.toString()); } catch { return; }
         for (const m of msgs) {
+          if (m.method === 'bt-spawn') {
+            const p = m.params || {}, num = (v) => typeof v === 'number' && Number.isFinite(v);
+            if (num(p.x) && num(p.y)) {
+              pose = { x: p.x, y: p.y, heading: num(p.heading) ? p.heading : 0 };
+              if (p.field && num(p.field.w) && num(p.field.h)) field = { w: p.field.w, h: p.field.h, margin: 0.45 };
+              manual = true; cmd = { vx: 0, vy: 0, omega: 0 };
+              log(`spawned at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`);
+            }
+            continue;
+          }
           if (m.method === 'bt-drive') {
             const p = m.params || {};
             cmd = { vx: +p.vx || 0, vy: +p.vy || 0, omega: +p.omega || 0 }; lastCmd = Date.now();

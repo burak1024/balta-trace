@@ -124,3 +124,26 @@ describe('fake robot server', () => {
     } finally { srv.close(); }
   });
 });
+
+describe('fake robot spawn', () => {
+  it('jumps to the spawn point, parks there, and drives from it', async () => {
+    const srv = await startFakeRobot({ port: 5898 });
+    try {
+      const c = new NT4Client('ws://localhost:5898/nt/test', { WebSocketImpl: WebSocket, decodeMulti });
+      const poses = [];
+      c.subscribe('/Pose/robotPose', (v) => poses.push(v));
+      c.connect();
+      await new Promise((r) => setTimeout(r, 300));
+      c.sendText('bt-spawn', { x: 0, y: 0, heading: Math.PI / 2, field: { w: 17.548, h: 8.052 } });
+      await new Promise((r) => setTimeout(r, 300));
+      const parked = poses.at(-1);
+      expect(parked[0]).toBeCloseTo(0, 6); expect(parked[1]).toBeCloseTo(0, 6); expect(parked[2]).toBeCloseTo(90, 6);
+      await new Promise((r) => setTimeout(r, 300)); // no figure-eight after a spawn
+      expect(poses.at(-1)[0]).toBeCloseTo(0, 6);
+      for (let i = 0; i < 15; i++) { c.sendText('bt-drive', { vx: 2, vy: 1, omega: 0 }); await new Promise((r) => setTimeout(r, 40)); }
+      const moved = poses.at(-1);
+      expect(moved[0]).toBeGreaterThan(0.6); expect(moved[1]).toBeGreaterThan(0.3);
+      c.close();
+    } finally { srv.close(); }
+  });
+});

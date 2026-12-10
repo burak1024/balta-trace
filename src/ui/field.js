@@ -85,6 +85,25 @@ export function drawMarkers(ctx, v, markers) {
   }
 }
 
+// Ghost robot where the practice robot will start.
+export function drawSpawn(ctx, v, pose, size = 0.85) {
+  if (!pose) return;
+  const p = fieldToCanvas(pose, v);
+  const s = size * v.scale;
+  ctx.save();
+  ctx.translate(p.px, p.py);
+  ctx.rotate(-(pose.rotDeg || 0) * Math.PI / 180);
+  ctx.setLineDash([5, 4]); ctx.strokeStyle = '#2ECC71'; ctx.lineWidth = 2;
+  ctx.fillStyle = 'rgba(46,204,113,.15)';
+  ctx.fillRect(-s / 2, -s / 2, s, s); ctx.strokeRect(-s / 2, -s / 2, s, s);
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#2ECC71';
+  ctx.beginPath(); ctx.moveTo(s / 2 + 6, 0); ctx.lineTo(s / 2 - s * 0.2, -s * 0.18); ctx.lineTo(s / 2 - s * 0.2, s * 0.18); ctx.fill();
+  ctx.restore();
+  ctx.font = '600 12px Segoe UI'; ctx.fillStyle = '#2ECC71';
+  ctx.fillText('Spawn', p.px + s / 2 + 8, p.py - s / 2);
+}
+
 export function drawRobot(ctx, v, pose, color = C.accent, size = 0.85) {
   if (!pose) return;
   const p = fieldToCanvas(pose, v);

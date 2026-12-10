@@ -4,6 +4,9 @@ import { parseBindings, parseControllerPorts, triggerMode, parseSticks, parseWra
 import { saveProj, showProjectsHome } from './projects.js';
 import { renderCheckup } from './checkup.js';
 import { describeSticks } from '../core/sticks.js';
+import { SPAWN_MODES } from '../core/spawn.js';
+import { canvasToField } from '../core/geometry.js';
+import { currentSpawn, sendSpawn } from './robot.js';
 import { commandToEventName } from '../core/names.js';
 import { keyLabel, isAssignableKey, inputLabel, buttonLabel, padInputId, isPadInput } from '../core/keys.js';
 import { MODE_LABEL, loadCustom, saveCustom, assignDefaultKeys } from './events.js';
@@ -134,7 +137,7 @@ export function render(el) {
       ${store.project.containerPath ? `<div class="path" style="margin-top:6px">✓ ${esc(store.project.containerPath.slice((pr.robotDir || '').length + 1))}</div>` : ''}
       <div class="row" style="margin-top:6px"><button class="btn" id="rescan">Rescan</button><button class="btn" id="open">Change folder…</button></div></div>
     <div class="section"><h3>Drive sticks (swerve)</h3><div class="sub">${esc(describeSticks(pr.sticks, padName))}</div></div>
-    <div class="section"><h3>Practice robot</h3><p class="sub">No robot? Start a fake swerve robot on this computer and drive it with your controller.</p><div id="practice"></div></div>
+    <div class="section"><h3>Practice robot</h3><p class="sub">No robot? Start a fake swerve robot on this computer and drive it with your controller.</p><div id="practice"></div><div id="spawn"></div></div>
     ${message ? `<div class="msg">${esc(message)}</div>` : ''}
     <div class="section"><h3>From robot code</h3><div id="tbl"></div></div>
     <div class="section"><h3>Custom events</h3><div id="custom"></div></div>
@@ -148,6 +151,7 @@ export function render(el) {
   });
   renderCheckup(el.querySelector('#checkup'));
   renderPractice(el.querySelector('#practice'));
+  renderSpawn(el.querySelector('#spawn'));
   renderEvents(el.querySelector('#tbl'), el.querySelector('#custom'));
 }
 
@@ -176,6 +180,60 @@ async function renderPractice(host) {
     status('Practice robot stopped — connecting to the real robot (team number)');
     renderSide();
   });
+}
+
+// ---- spawn point ----
+let placing = null; // null | 'wait' | 'drag'
+function spawnChanged(msg) {
+  saveProj();
+  const moved = sendSpawn();
+  if (msg || moved) status(msg || 'Practice robot moved to the spawn point');
+  renderSide();
+}
+function renderSpawn(host) {
+  const pr = store.proj;
+  const sp = pr.spawn || { mode: 'sim' };
+  const at = currentSpawn();
+  const custom = sp.mode === 'custom';
+  const numIn = (id, val, step) => `<input class="input" id="${id}" type="number" step="${step}" value="${val}">`;
+  host.innerHTML = `
+    <div class="spawnbox">
+      <div class="row"><label>Spawn</label><select class="input" id="spMode">${SPAWN_MODES.map(([m, l]) => `<option value="${m}" ${m === (sp.mode || 'sim') ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      ${custom ? `<div class="row spawnxy"><span>X</span>${numIn('spX', at.x.toFixed(2), 0.1)}<span>Y</span>${numIn('spY', at.y.toFixed(2), 0.1)}<span>°</span>${numIn('spR', at.rotDeg.toFixed(0), 5)}</div>` : ''}
+      <div class="sub">${placing ? '<b>Click on the field</b> to place the robot, drag to aim it. Esc cancels.' : `Starts at ${at.x.toFixed(2)}, ${at.y.toFixed(2)} m · ${at.rotDeg.toFixed(0)}°${sp.mode === 'path' && !store.path ? ' (no path open — using the simulation start)' : ''}`}</div>
+      <div class="row"><button class="btn" id="spPlace">${placing ? 'Cancel' : 'Place on field'}</button><button class="btn" id="spReset" title="Put the practice robot back on the spawn point">Reset to spawn</button></div>
+    </div>`;
+  host.querySelector('#spMode').addEventListener('change', (e) => {
+    const mode = e.target.value;
+    pr.spawn = mode === 'custom' ? { mode, ...currentSpawn() } : { ...sp, mode };
+    spawnChanged();
+  });
+  for (const [id, k] of [['spX', 'x'], ['spY', 'y'], ['spR', 'rotDeg']]) {
+    const inp = host.querySelector('#' + id);
+    if (inp) inp.addEventListener('change', () => { const n = parseFloat(inp.value); if (Number.isFinite(n)) { pr.spawn = { ...currentSpawn(), ...pr.spawn, mode: 'custom', [k]: n }; spawnChanged(); } else renderSide(); });
+  }
+  host.querySelector('#spPlace').addEventListener('click', () => { placing = placing ? null : 'wait'; renderSide(); });
+  host.querySelector('#spReset').addEventListener('click', () => { if (!sendSpawn()) status('Start the practice robot first', true); else status('Practice robot moved to the spawn point'); });
+}
+
+// canvas input while placing the spawn point (Project tab)
+export function pointer(type, pt) {
+  if (!placing || !store.view) return;
+  const f = canvasToField(pt, store.view);
+  const r2 = (n) => Math.round(n * 100) / 100;
+  if (type === 'pointerdown') {
+    store.proj.spawn = { mode: 'custom', x: r2(f.x), y: r2(f.y), rotDeg: (store.proj.spawn && store.proj.spawn.mode === 'custom' && store.proj.spawn.rotDeg) || 0 };
+    placing = 'drag';
+  } else if (type === 'pointermove' && placing === 'drag') {
+    const s = store.proj.spawn, dx = f.x - s.x, dy = f.y - s.y;
+    if (Math.hypot(dx, dy) > 0.25) s.rotDeg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
+  } else if (type === 'pointerup' && placing === 'drag') {
+    placing = null;
+    spawnChanged('Spawn point set');
+  }
+}
+export function key(e) {
+  if (placing && e.key === 'Escape') { placing = null; renderSide(); }
 }
 
 export async function startPractice() {

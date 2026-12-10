@@ -43,11 +43,14 @@ export function driveCommand(padsAxes, s, { maxSpeed = 4, maxRot = 3, deadband =
 }
 
 const FIELD = { w: 16.541, h: 8.069, margin: 0.45 };
-export function stepPose(p, c, dt) {
-  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+// Keeps the robot inside the field (minus a margin). A robot that already sits outside that,
+// e.g. spawned at the origin like the WPILib sim, is left where it is and just can't go further out.
+export function stepPose(p, c, dt, field = FIELD) {
+  const m = field.margin ?? FIELD.margin;
+  const keep = (v, nv, lo, hi) => Math.min(Math.max(hi, v), Math.max(Math.min(lo, v), nv));
   return {
-    x: clamp(p.x + c.vx * dt, FIELD.margin, FIELD.w - FIELD.margin),
-    y: clamp(p.y + c.vy * dt, FIELD.margin, FIELD.h - FIELD.margin),
+    x: keep(p.x, p.x + c.vx * dt, m, field.w - m),
+    y: keep(p.y, p.y + c.vy * dt, m, field.h - m),
     heading: p.heading + c.omega * dt,
   };
 }
