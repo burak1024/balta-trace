@@ -31,7 +31,7 @@ function segs() { return store.path.waypoints.length - 1; }
 
 // ---------- canvas ----------
 export function draw(ctx, v) {
-  drawTrail(ctx, v, store.liveTrail, 'rgba(227,10,23,.35)', 2);
+  drawTrail(ctx, v, store.liveTrail, 'rgba(203,142,0,.35)', 2);
   const p = store.path;
   if (!p) return;
   // rotation previews: start, targets, end

@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('balta', {
   scanRobot: (dir) => ipcRenderer.invoke('scanRobot', dir),
   createDeployDirs: (dir) => ipcRenderer.invoke('createDeployDirs', dir),
   writeRobotContainer: (dir, text) => ipcRenderer.invoke('writeRobotContainer', dir, text),
+  changeCodeButton: (req) => ipcRenderer.invoke('changeCodeButton', req),
   copyText: (text) => ipcRenderer.invoke('copyText', text),
   startFakeRobot: () => ipcRenderer.invoke('startFakeRobot'),
   stopFakeRobot: () => ipcRenderer.invoke('stopFakeRobot'),

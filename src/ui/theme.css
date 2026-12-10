@@ -3,8 +3,9 @@
   --panel: #1E2228;
   --panel-2: #2B313A;
   --line: #363D47;
-  --accent: #E30A17;
-  --accent-dim: #8E0710;
+  --accent: #CB8E00;
+  --accent-dim: #7A5500;
+  --danger: #E5484D;
   --text: #FFFFFF;
   --muted: #9AA3AD;
   --ok: #2ECC71;
@@ -53,7 +54,7 @@ button, input, select { font: inherit; color: inherit; }
 .btn { border: 1px solid var(--line); background: var(--panel-2); border-radius: var(--radius); padding: 8px 14px; cursor: pointer; }
 .btn:hover:not(:disabled) { border-color: var(--muted); }
 .btn.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
-.btn.primary:hover:not(:disabled) { background: #FF1F2C; }
+.btn.primary:hover:not(:disabled) { background: #E0A21A; }
 .btn:disabled { opacity: .4; cursor: not-allowed; }
 .btn.block { width: 100%; }
 .btn.big { padding: 14px; font-size: 16px; font-weight: 700; letter-spacing: 1px; }
@@ -158,11 +159,11 @@ select.mode { padding: 4px; font-size: 11px; }
 
 /* checkup */
 .chk { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: start; padding: 8px; border-radius: 8px; margin-bottom: 6px; background: var(--bg); border-left: 3px solid var(--line); }
-.chk.error { border-left-color: var(--accent); }
+.chk.error { border-left-color: var(--danger); }
 .chk.warn { border-left-color: var(--warn); }
 .chk.ok { border-left-color: var(--ok); }
 .chk .ico { width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; background: var(--line); }
-.chk.error .ico { background: var(--accent); }
+.chk.error .ico { background: var(--danger); }
 .chk.warn .ico { background: var(--warn); color: #000; }
 .chk.ok .ico { background: var(--ok); color: #000; }
 .chk .sub { margin: 2px 0 0 !important; }
@@ -180,3 +181,11 @@ select.mode { padding: 4px; font-size: 11px; }
 .spawnbox select { flex: 1; }
 .spawnxy input { width: 64px; }
 .spawnxy span { font-size: 12px; color: #9AA3AD; }
+
+/* code button picker + code change preview */
+.btnsel { background: #1B1F24; color: #fff; border: 1px solid #2B3138; border-radius: 5px; font: inherit; font-size: 11px; font-weight: 700; padding: 1px 4px; cursor: pointer; }
+.btnsel:hover { border-color: var(--accent); }
+.diff { font-family: var(--mono); font-size: 12px; background: #0E1013; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 10px 0; overflow-x: auto; }
+.diff .ln { color: #9AA3AD; font-size: 11px; margin-top: 4px; }
+.diff .del { color: #FF7B7B; white-space: pre; }
+.diff .add { color: #6BE38F; white-space: pre; }

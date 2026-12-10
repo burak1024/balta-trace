@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <!-- Axe-blade "B" mark: a handle with a curved blade, the blade cut into a B -->
   <rect x="10" y="6" width="7" height="52" rx="3" fill="#9AA3AD"/>
-  <path d="M17 8 H36 C50 8 56 16 56 24 C56 29 53 32 49 33 C54 35 58 39 58 45 C58 53 51 58 38 58 H17 Z" fill="#E30A17"/>
+  <path d="M17 8 H36 C50 8 56 16 56 24 C56 29 53 32 49 33 C54 35 58 39 58 45 C58 53 51 58 38 58 H17 Z" fill="#CB8E00"/>
   <path d="M27 17 H36 C42 17 45 20 45 24 C45 28 42 30 36 30 H27 Z M27 37 H38 C44 37 47 40 47 44.5 C47 49 44 50 38 50 H27 Z" fill="#121417"/>
-  <path d="M17 8 L24 8 L24 58 L17 58 Z" fill="#B50812"/>
+  <path d="M17 8 L24 8 L24 58 L17 58 Z" fill="#9A6B00"/>
 </svg>

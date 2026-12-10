@@ -169,6 +169,41 @@ ipcMain.handle('createDeployDirs', (_e, dir) => {
   return pp;
 });
 // Writes RobotContainer.java ONLY when the project has none, after the user confirms.
+// Change the controller button of one binding in the robot's Java code.
+// req: { dir, kind: 'command' | 'wrapper', file (command), caseName + family (wrapper), binding, newButton, apply }
+// Without apply it only returns the changes it would make; with apply it writes the file.
+ipcMain.handle('changeCodeButton', async (_e, req) => {
+  try {
+    const javaRoot = path.join(req.dir, 'src', 'main', 'java');
+    const inside = (p) => { const r = path.relative(javaRoot, p); return !!r && !r.startsWith('..') && !path.isAbsolute(r) && p.endsWith('.java'); };
+    const rw = await import(pathToFileURL(path.join(__dirname, 'src/core/rewrite.js')).href);
+    let file = null;
+    if (req.kind === 'command') file = path.resolve(req.file || '');
+    else {
+      const re = new RegExp(String.raw`case\s+${String(req.caseName).replace(/\W/g, '')}\s*->\s*switch`);
+      const found = [];
+      const walk = (d, depth = 0) => {
+        if (depth > 8) return;
+        let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+        for (const e of es) {
+          const p = path.join(d, e.name);
+          if (e.isDirectory() && !SKIP_DIRS.has(e.name)) walk(p, depth + 1);
+          else if (e.isFile() && e.name.endsWith('.java')) { const t = readOr(p); if (/getHID\(\)/.test(t) && re.test(t)) found.push(p); }
+        }
+      };
+      walk(javaRoot);
+      if (found.length !== 1) return { error: found.length ? 'More than one controller class has this state; change it by hand.' : 'Could not find the controller class for this button.' };
+      file = found[0];
+    }
+    if (!inside(file)) return { error: 'That file is not inside the robot project.' };
+    const src = fs.readFileSync(file, 'utf8');
+    const r = req.kind === 'command' ? rw.rewriteCommandBinding(src, req.binding, req.newButton) : rw.rewriteWrapperCase(src, req.caseName, req.newButton, req.family);
+    if (r.error) return { error: r.error, file };
+    if (req.apply) fs.writeFileSync(file, r.src, 'utf8');
+    return { ok: true, file, changes: r.changes, applied: !!req.apply };
+  } catch (err) { return { error: err.message }; }
+});
+
 ipcMain.handle('writeRobotContainer', async (e, dir, text) => {
   if (!dir || !fs.statSync(dir).isDirectory()) throw new Error('Robot folder not found');
   const jr = fs.existsSync(path.join(dir, 'src', 'main', 'java')) ? path.join(dir, 'src', 'main', 'java') : dir;

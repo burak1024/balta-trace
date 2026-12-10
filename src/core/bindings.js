@@ -28,7 +28,7 @@ export function stripComments(src) {
 }
 
 // Given index of an opening '(', return index of its matching ')', or -1.
-function matchParen(s, open) {
+export function matchParen(s, open) {
   let depth = 0;
   for (let i = open; i < s.length; i++) {
     const c = s[i];
@@ -116,15 +116,16 @@ function caseBlock(src, name) {
   }
   return '';
 }
-// Prefer the XBOX case inside a block, else the first case.
-function preferredCase(block) {
-  const x = block.match(/case\s+XBOX\s*->([^;]*);/);
-  return x ? x[1] : (block.match(/case\s+\w+\s*->([^;]*);/) || [])[1] || '';
+// The case line for the project's controller type (PlayStation projects: PS4, then PS5), else XBOX, else the first.
+function preferredCase(block, type = 'xbox') {
+  const order = type === 'xbox' ? ['XBOX'] : ['PS4', 'PS5', 'XBOX'];
+  for (const lab of order) { const x = block.match(new RegExp(String.raw`case\s+${lab}\s*->([^;]*);`)); if (x) return x[1]; }
+  return (block.match(/case\s+\w+\s*->([^;]*);/) || [])[1] || '';
 }
 const xboxShort = { a: 'a', b: 'b', x: 'x', y: 'y', leftBumper: 'leftBumper', rightBumper: 'rightBumper', leftTrigger: 'leftTrigger', rightTrigger: 'rightTrigger', back: 'back', start: 'start' };
 
-function wrapperButton(wrapperSrc, name) {
-  const expr = preferredCase(caseBlock(wrapperSrc, name));
+function wrapperButton(wrapperSrc, name, type) {
+  const expr = preferredCase(caseBlock(wrapperSrc, name), type);
   const hid = [...expr.matchAll(/\.get(\w+)\(\)/g)].map((h) => HID[h[1]]).find(Boolean); // skip getHID()
   if (hid) return hid;
   const trig = expr.match(/\.(\w+)\(\)\s*(?:\.getAsBoolean\(\))?\s*$/); // xbox.a()
@@ -132,7 +133,7 @@ function wrapperButton(wrapperSrc, name) {
   return null;
 }
 
-export function parseWrapperBindings(javaSource, wrapperSrc) {
+export function parseWrapperBindings(javaSource, wrapperSrc, type = 'xbox') {
   if (!javaSource || !wrapperSrc) return [];
   const src = stripComments(javaSource), wsrc = stripComments(wrapperSrc);
   const re = new RegExp(String.raw`(\w+)\.get\(\s*((?:\w+\.)*\w+)\s*\)\s*\.(${TRIGGERS.join('|')})\(`, 'g');
@@ -141,7 +142,7 @@ export function parseWrapperBindings(javaSource, wrapperSrc) {
   while ((m = re.exec(src))) {
     const [, controller, arg, trigger] = m;
     const name = arg.split('.').pop();
-    const button = wrapperButton(wsrc, name);
+    const button = wrapperButton(wsrc, name, type);
     if (!button) continue;
     const open = m.index + m[0].length - 1;
     const close = matchParen(src, open);

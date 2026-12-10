@@ -5,6 +5,8 @@ import { saveProj, showProjectsHome } from './projects.js';
 import { renderCheckup } from './checkup.js';
 import { describeSticks } from '../core/sticks.js';
 import { SPAWN_MODES } from '../core/spawn.js';
+import { CHANGEABLE_BUTTONS } from '../core/rewrite.js';
+import { showOverlay, hideOverlay } from './overlay.js';
 import { canvasToField } from '../core/geometry.js';
 import { currentSpawn, sendSpawn } from './robot.js';
 import { commandToEventName } from '../core/names.js';
@@ -44,7 +46,7 @@ export async function loadRobot() {
     if (sticks.drive && sticks.rotate) store.codeSticks = { drive: { pad: portsAll[sticks.drive.controller] ?? 0, stick: sticks.drive.stick }, rotate: { pad: portsAll[sticks.rotate.controller] ?? 0, axis: sticks.rotate.axis } };
     if (/CommandPS[45]Controller/.test(src) && store.proj && !store.proj.controllerTypeSet) store.proj.controllerType = 'ps4';
     const ports = portsAll;
-    const parsed = [...parseBindings(src), ...parseWrapperBindings(src, extra)];
+    const parsed = [...parseBindings(src), ...parseWrapperBindings(src, extra, (store.proj && store.proj.controllerType) || 'xbox')];
     const names = [...new Set(parsed.map((b) => b.controller))];
     // a binding that runs the same command as a registered NamedCommand gets that name (e.g. "Intake")
     const named = new Map(registeredCommands(src).map((r) => [r.expr, r.name]));
@@ -64,7 +66,7 @@ export async function loadRobot() {
   store.project = { dir: store.project.dir, bindings, containerPath };
   assignDefaultKeys();
   saveMapping();
-  status(containerPath ? `${store.proj.name}: ${bindings.length} bindings from RobotContainer.java` : (message || store.proj.name), !containerPath);
+  status(containerPath ? `${store.proj.name}: ${bindings.length} bindings from ${containerPath.split(/[\\/]/).pop()}` : (message || store.proj.name), !containerPath);
   renderSide();
 }
 
@@ -249,6 +251,48 @@ export async function startPractice() {
   setTimeout(renderSide, 800);
 }
 
+// ---- changing a button in the robot code ----
+const projStyle = () => (store.proj && /^ps/.test(store.proj.controllerType || '') ? 'ps' : 'xbox');
+function codeButton(b, i) {
+  const label = esc(buttonLabel(b.button, projStyle()));
+  if (b.button.includes('+') || !CHANGEABLE_BUTTONS.includes(b.button)) return `<span class="btnkey ${b.isDrive ? 'drive' : ''}" title="Change this one in the code by hand">${label}</span>`;
+  return `<select class="btnsel ${b.isDrive ? 'drive' : ''}" data-cb="${i}" title="The button in your robot code. Pick another to change the code.">${CHANGEABLE_BUTTONS.map((x) => `<option value="${x}" ${x === b.button ? 'selected' : ''}>${esc(buttonLabel(x, projStyle()))}</option>`).join('')}</select>`;
+}
+
+async function changeCodeButton(b, newButton) {
+  if (newButton === b.button) return;
+  const style = projStyle(), name = (x) => buttonLabel(x, style);
+  const clash = store.project.bindings.find((o) => o !== b && o.pad === b.pad && o.button === newButton);
+  if (clash) { status(`${name(newButton)} is already used by "${clash.event}" on this controller. Change that one first.`, true); renderSide(); return; }
+  const req = b.wrapperCase
+    ? { kind: 'wrapper', caseName: b.wrapperCase, family: store.proj.controllerType || 'xbox' }
+    : { kind: 'command', file: store.project.containerPath, binding: { controller: b.controller, button: b.button, trigger: b.trigger, command: b.command } };
+  Object.assign(req, { dir: store.proj.robotDir, newButton });
+  const preview = await window.balta.changeCodeButton({ ...req, apply: false });
+  if (preview.error) { status(`Could not change the code: ${preview.error}`, true); renderSide(); return; }
+  const rel = preview.file.slice((store.proj.robotDir || '').length + 1);
+  const box = showOverlay(`
+    <h2>Change the robot code?</h2>
+    <p class="sub"><b>${esc(b.event)}</b>: ${esc(name(b.button))} → <b>${esc(name(newButton))}</b>${b.wrapperCase ? ` (${style === 'ps' ? 'PS4/PS5' : 'Xbox'} lines only)` : ''}</p>
+    <div class="path">${esc(rel)}</div>
+    <div class="diff">${preview.changes.map((c) => `<div class="ln">line ${c.line}</div><div class="del">− ${esc(c.before.trim())}</div><div class="add">+ ${esc(c.after.trim())}</div>`).join('')}</div>
+    <p class="sub">Balta Trace edits only these lines. Deploy the code afterwards so the robot uses the new button.</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn" id="cbNo">Cancel</button><button class="btn primary" id="cbYes">Change code</button></div>`);
+  box.querySelector('#cbNo').addEventListener('click', () => { hideOverlay(); renderSide(); });
+  box.querySelector('#cbYes').addEventListener('click', async () => {
+    const r = await window.balta.changeCodeButton({ ...req, apply: true });
+    hideOverlay();
+    if (r.error) { status(`Could not change the code: ${r.error}`, true); renderSide(); return; }
+    // keep the event name, key and mode saved for this row under its new button
+    const map = store.proj.mapping || (store.proj.mapping = {});
+    const oldKey = rowKey(b), newKey = rowKey({ ...b, button: newButton });
+    if (map[oldKey]) { map[newKey] = map[oldKey]; delete map[oldKey]; }
+    saveProj();
+    await loadRobot();
+    status(`Robot code changed: ${b.event} is now ${name(newButton)} (${rel}, line ${r.changes[0].line}). Deploy to update the robot.`);
+  });
+}
+
 function renderTable(host) {
   const list = store.project.bindings;
   if (!store.project.containerPath) { host.innerHTML = '<div class="sub">No RobotContainer.java yet — add events below.</div>'; return; }
@@ -258,7 +302,7 @@ function renderTable(host) {
       <input type="checkbox" data-i="${i}" data-f="use" ${b.use ? 'checked' : ''}>
       <div class="evmain">
         <input type="text" class="input" data-i="${i}" data-f="event" value="${esc(b.event)}">
-        <div class="evmeta"><span class="btnkey ${b.isDrive ? 'drive' : ''}">${esc(buttonLabel(b.button, store.padStyle))}</span> ${esc(b.controller)} · pad ${b.pad} · <code>${esc(b.trigger)}</code></div>
+        <div class="evmeta">${codeButton(b, i)} ${esc(b.controller)} · pad ${b.pad} · <code>${esc(b.trigger)}</code></div>
       </div>
       ${keyBtn(b.key, `data-cap="row:${i}"`)}
       ${modeSelect(b.mode, `data-i="${i}" data-f="mode"`)}
@@ -270,6 +314,7 @@ function renderTable(host) {
     else b.event = inp.value.trim().replace(/[^\w -]/g, '') || b.event;
     saveMapping();
   }));
+  host.querySelectorAll('[data-cb]').forEach((sel) => sel.addEventListener('change', () => changeCodeButton(list[+sel.dataset.cb], sel.value)));
   bindCapture(host);
 }
 

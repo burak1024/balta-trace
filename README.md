@@ -75,6 +75,20 @@ The app opens with a short **tutorial**, then the **Projects** screen.
 
 > The Driver Station and Balta Trace both read the controller at the same time. Keep the DS open and the robot enabled while recording.
 
+## Changing a button in your robot code
+
+In **Project → Buttons from your code**, each button is a dropdown. Pick a new button and Balta Trace:
+
+1. checks no other event on that controller already uses it,
+2. shows the exact lines it will change (file and line number),
+3. changes only those lines after you click **Change code**, then rescans.
+
+It works for both styles of code:
+- `driver.a().onTrue(...)` in RobotContainer/Robot.java: the method is renamed (`driver.a()` → `driver.x()`; PS4/PS5 controllers get `cross()`, `R2()`, …).
+- Controller wrapper classes (`case intaking -> switch (currentType) { case XBOX -> xbox.getHID().getAButton(); ... }`): only the lines for the project's controller type change (Xbox, or PS4 + PS5). Trigger thresholds like `> 0.5` are kept.
+
+Button combinations (`back().and(y())`) are left alone; change those by hand. **Deploy** the robot code afterwards so the robot uses the new button.
+
 ## Fields
 
 Pick the field in the top bar: **2026 REBUILT** (with or without fuel), **2025 REEFSCAPE**, **2024 CRESCENDO**, or a plain grid. Each project remembers its field, and paths are drawn at that field's real size (REEFSCAPE is 17.55 m long). Field images and their calibration come from [Elastic](https://github.com/Gold872/elastic-dashboard) (MIT), which takes them from the Chief Delphi top-down field renders.

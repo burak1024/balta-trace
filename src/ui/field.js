@@ -2,7 +2,7 @@
 import { fieldToCanvas } from '../core/geometry.js';
 import { imageRect } from '../core/fields.js';
 
-const C = { carpet: '#16191D', grid: '#22272E', line: '#E8E8E8', red: '#E30A17', blue: '#2F6BFF', accent: '#E30A17', text: '#FFFFFF', muted: '#9AA3AD' };
+const C = { carpet: '#16191D', grid: '#22272E', line: '#E8E8E8', red: '#E30A17', blue: '#2F6BFF', accent: '#CB8E00', text: '#FFFFFF', muted: '#9AA3AD' };
 
 let logoImg = null;
 export function setLogo(img) { logoImg = img; }
@@ -111,7 +111,7 @@ export function drawRobot(ctx, v, pose, color = C.accent, size = 0.85) {
   ctx.save();
   ctx.translate(p.px, p.py);
   ctx.rotate(-(pose.rotDeg || 0) * Math.PI / 180);
-  ctx.fillStyle = 'rgba(227,10,23,.25)'; ctx.strokeStyle = color; ctx.lineWidth = 2;
+  ctx.fillStyle = 'rgba(203,142,0,.25)'; ctx.strokeStyle = color; ctx.lineWidth = 2;
   ctx.fillRect(-s / 2, -s / 2, s, s); ctx.strokeRect(-s / 2, -s / 2, s, s);
   ctx.fillStyle = '#fff';
   ctx.beginPath(); ctx.moveTo(s / 2, 0); ctx.lineTo(s / 2 - s * 0.25, -s * 0.15); ctx.lineTo(s / 2 - s * 0.25, s * 0.15); ctx.fill();
