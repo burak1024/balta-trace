@@ -205,3 +205,14 @@ select.mode { padding: 4px; font-size: 11px; }
 .sizegrid { display: grid; grid-template-columns: 70px 1fr 24px; gap: 6px 8px; align-items: center; margin-bottom: 6px; }
 .sizegrid label { color: var(--muted); font-size: 13px; }
 .sizegrid span { color: var(--muted); font-size: 12px; }
+
+/* Test tab */
+.result { display: grid; gap: 4px; }
+.result .kv, .kv { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+.kv span { color: var(--muted); }
+.ok { color: #2ECC71; } .warn { color: #F5B400; } .bad { color: #E5484D; }
+table.hist { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.hist th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px; border-bottom: 1px solid var(--line); }
+table.hist td { padding: 4px; border-bottom: 1px solid var(--line); }
+table.hist tr[data-h] { cursor: pointer; }
+table.hist tr[data-h]:hover, table.hist tr.active { background: var(--panel-2); }

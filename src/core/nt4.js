@@ -13,13 +13,14 @@ export class NT4Client {
   setStatus(s) { if (s === this.status) return; this.status = s; for (const cb of this.statusCbs) cb(s); }
   topicType(name) { return this.types.get(name); }
 
-  subscribe(topic, cb) {
-    const entry = { uid: this.nextUid++, cb };
+  // all: true = every value (events); otherwise the latest value every 20 ms
+  subscribe(topic, cb, { all = false } = {}) {
+    const entry = { uid: this.nextUid++, cb, all };
     this.subs.set(topic, entry);
-    if (this.status === 'connected') this.sendSubscribe(topic, entry.uid);
+    if (this.status === 'connected') this.sendSubscribe(topic, entry.uid, all);
   }
-  sendSubscribe(topic, uid) {
-    this.ws.send(JSON.stringify([{ method: 'subscribe', params: { topics: [topic], subuid: uid, options: { periodic: 0.02, all: false } } }]));
+  sendSubscribe(topic, uid, all = false) {
+    this.ws.send(JSON.stringify([{ method: 'subscribe', params: { topics: [topic], subuid: uid, options: all ? { all: true } : { periodic: 0.02, all: false } } }]));
   }
 
   // Publish a topic (re-announced after every reconnect). Values are sent with setValue().
@@ -66,7 +67,7 @@ export class NT4Client {
       if (!live()) return;
       this.setStatus('connected');
       for (const [name, p] of this.pubs) this.sendPublish(name, p);
-      for (const [topic, e] of this.subs) this.sendSubscribe(topic, e.uid);
+      for (const [topic, e] of this.subs) this.sendSubscribe(topic, e.uid, e.all);
     };
     ws.onclose = () => { if (!live()) return; this.idToName.clear(); this.fakeRobot = false; this.setStatus('disconnected'); };
     ws.onerror = () => { /* onclose follows */ };

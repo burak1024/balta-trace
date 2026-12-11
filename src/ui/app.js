@@ -6,13 +6,14 @@ import { fieldZones } from '../core/zones.js';
 import * as projectPanel from './project.js';
 import * as recordPanel from './record.js';
 import * as editPanel from './edit.js';
+import * as testPanel from './test.js';
 import * as settingsPanel from './settings.js';
 import * as robot from './robot.js';
 import * as checkup from './checkup.js';
 import { bootProjects, showProjectsHome, saveProj } from './projects.js';
 import { showTutorial } from './tutorial.js';
 
-const PANELS = { project: projectPanel, record: recordPanel, edit: editPanel, settings: settingsPanel };
+const PANELS = { project: projectPanel, record: recordPanel, edit: editPanel, test: testPanel, settings: settingsPanel };
 const MODULES = [robot, ...Object.values(PANELS), checkup]; // robot first so panels see fresh pose
 
 function loadSettings() {

@@ -114,6 +114,23 @@ The practice robot does both by itself. A real robot or the WPILib simulator nee
 
 It talks over NetworkTables: `/BaltaTrace/Target` (x, y, heading°), `/BaltaTrace/Request` and `/BaltaTrace/Status`.
 
+## Testing autos (Test tab)
+
+Test every auto in the project on the robot without rebuilding or deploying between tries.
+
+1. **Once:** copy `robot/BaltaTraceBridge.java` into your robot code (`frc/robot/lib/`), call `periodic()` from `robotPeriodic()` (see *Start position*), and deploy. The Test tab says when the robot's bridge is missing or old.
+2. Enable the robot in **teleop**. Someone stays at the disable button.
+3. In **Test**, pick an auto. Click **⟲ Back to start** if the robot isn't on the auto's start: it has to be within **0.5 m and 15°**, because a PathPlanner auto resets the robot's position to its start.
+4. Click **▶ Send & Run**. The app sends the auto and its paths (as saved on disk) to the roboRIO's deploy folder and runs them. No deploy needed. Your next normal deploy replaces what was sent.
+5. Stop any time: **■ Stop**, **Esc**, any stick input, or disabling. The run also stops when the app goes quiet for 0.5 s.
+
+After each run the field shows the **planned path** (grey, dashed) and **what the robot drove** (gold), with dots where event markers fired. The result shows how far off it ended (cm, °), the run time, the farthest it got from the path, and which events fired or didn't. The last 20 runs of each auto are kept in the project. Click a row to draw that run again. If the auto changed between runs, the history says so.
+
+Notes:
+- Only **event markers** in paths are reported. Named commands placed in the auto itself still run, but PathPlannerLib gives no way to see them.
+- If the open path in **Edit** has unsaved changes, you're asked first: the robot always runs the saved file.
+- Works with the **practice robot** too (it follows the paths and respects the walls), so you can try the tab with no hardware.
+
 ## Robot size
 
 **Project → Robot**: the robot's **width** and **length** with bumpers, and its **height** at the tallest point (cm). Empty boxes use the size in PathPlanner's `deploy/pathplanner/settings.json`, else 90 × 90 cm. The walls, **Drive there** routes, path checks and `navgrid.json` use the longer side, and the height decides whether the robot fits under the TRENCH (56.5 cm) and the TOWER supports (72 cm). **Save size to PathPlanner settings.json** writes the width and length there too (only those two values; it asks first).
