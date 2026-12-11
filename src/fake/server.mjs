@@ -71,9 +71,9 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
       if (req === lastAutoReq) return; lastAutoReq = req;
       const body = String(req).trim().split(/\s+/).slice(1).join(' ');
       if (body === 'stop') { if (run) { run = null; setAuto('stopped:stop button'); } else setAuto('stopped:nothing running'); return; }
-      const m = /^run:(.+):([0-9a-f]{8})$/.exec(body);
+      const m = /^run:(.+?):([0-9a-f]{8})(?::(\d+(?:\.\d+)?))?$/.exec(body);
       if (!m) { setAuto('error:unknown request'); return; }
-      const [, name, id] = m;
+      const [, name, id] = m, limitS = m[3] ? +m[3] : 0;
       if (!upload || upload.id !== id) { setAuto('refused:this version was not sent to the robot'); return; }
       const autoFile = upload.files.find((f) => f.kind === 'auto' && f.name === name);
       if (!autoFile) { setAuto(`refused:no auto named ${name}`); return; }
@@ -92,11 +92,12 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
       if (away > AUTO.startTolM || turn > AUTO.startTolDeg) { setAuto(`refused:not at start (${away.toFixed(1)} m, ${Math.round(turn)} deg away)`); return; }
       goto = null; manual = true; cmd = { vx: 0, vy: 0, omega: 0 };
       pose = { x: start.x, y: start.y, heading: start.rotDeg * Math.PI / 180 }; // PathPlanner resets odometry to the start
-      run = { name, steps, si: 0, pi: 0, t0: Date.now(), stuck: 0 };
+      run = { name, steps, si: 0, pi: 0, t0: Date.now(), stuck: 0, limitS };
       setAuto(`running:${name}`);
     }
     function stepRun(c, f) {
       if (c.vx || c.vy || c.omega) { run = null; setAuto('stopped:driver took over'); return; }
+      if (run.limitS && (Date.now() - run.t0) / 1000 >= run.limitS) { setAuto(`stopped:time limit (${run.limitS} s)`); run = null; return; }
       while (run && run.si < run.steps.length && run.steps[run.si].event) { run.si++; run.pi = 0; } // named commands: not reported (like the real robot)
       if (run.si >= run.steps.length) { const s = (Date.now() - run.t0) / 1000; setAuto(`done:${run.name}:${s.toFixed(2)}`); run = null; return; }
       const st = run.steps[run.si];

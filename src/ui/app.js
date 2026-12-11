@@ -1,7 +1,7 @@
 // Balta Trace renderer entry: shared store, tabs, render loop.
 import { makeView } from '../core/geometry.js';
 import { FIELDS, getField } from '../core/fields.js';
-import { drawField, drawTrail, drawMarkers, drawRobot, drawPath, drawSpawn, drawZones, drawObstacles, drawRoute, setLogo } from './field.js';
+import { drawField, drawTrail, drawMarkers, drawRobot, drawPath, drawSpawn, drawZones, drawObstacles, drawRoute, setLogo, setRobotBox } from './field.js';
 import { fieldZones } from '../core/zones.js';
 import * as projectPanel from './project.js';
 import * as recordPanel from './record.js';
@@ -116,13 +116,14 @@ function resize() {
   canvas.width = r.width * dpr; canvas.height = r.height * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const f = currentField();
-  store.view = { ...makeView(r.width, r.height, 28, f.w, f.h), fieldId: f.id };
+  store.view = { ...makeView(r.width, r.height, 28, f.w, f.h, !!store.settings.vertical), fieldId: f.id };
 }
 
 function frame() {
-  if (store.view && store.view.fieldId !== currentField().id) resize();
+  if (store.view && (store.view.fieldId !== currentField().id || store.view.vertical !== !!store.settings.vertical)) resize();
   const v = store.view;
   if (v) {
+    const d = robot.robotDims(); setRobotBox({ l: d.lengthCm / 100, w: d.widthCm / 100 });
     const f = currentField();
     drawField(ctx, v, f, fieldImage(f));
     if (store.tab === 'edit' || store.tab === 'record') drawZones(ctx, v, fieldZones(f), store.tab === 'edit');
@@ -135,7 +136,7 @@ function frame() {
       if (store.path) drawPath(ctx, v, store.path, null);
     }
     if (store.tab === 'project' && store.proj) drawSpawn(ctx, v, robot.startPose());
-    if (store.tab === 'record' && store.proj) { drawSpawn(ctx, v, robot.startPose(), 0.85, 'Start'); if (store.conn === 'connected') drawRoute(ctx, v, robot.plannedRoute()); }
+    if (store.tab === 'record' && store.proj) { drawSpawn(ctx, v, robot.startPose(), null, 'Start'); if (store.conn === 'connected') drawRoute(ctx, v, robot.plannedRoute()); }
     if (store.poseStatus === 'ok') drawRobot(ctx, v, store.pose);
   }
   for (const p of MODULES) if (p.tick) p.tick();
@@ -159,6 +160,9 @@ $('team').value = store.settings.team;
 $('fieldSel').innerHTML = FIELDS.map((f) => `<option value="${f.id}">${f.name}</option>`).join('');
 $('fieldSel').value = currentField().id;
 $('fieldSel').addEventListener('change', () => { setField($('fieldSel').value); $('fieldSel').blur(); });
+const turnBtn = () => { $('turnBtn').textContent = store.settings.vertical ? '⇄' : '⇅'; $('turnBtn').title = store.settings.vertical ? 'Show the field horizontal' : 'Show the field vertical (blue at the bottom)'; };
+turnBtn();
+$('turnBtn').addEventListener('click', () => { store.settings.vertical = !store.settings.vertical; saveSettings(); turnBtn(); $('turnBtn').blur(); });
 $('team').addEventListener('change', () => {
   const t = parseInt($('team').value, 10);
   if (t > 0) { store.settings.team = t; saveSettings(); for (const p of MODULES) if (p.onTeamChange) p.onTeamChange(); }

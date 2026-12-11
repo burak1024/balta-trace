@@ -3,7 +3,7 @@ import { store, status, renderSide, currentField } from './app.js';
 import { saveProj } from './projects.js';
 import { drawTrail, drawRoute, drawMarkers, drawSpawn } from './field.js';
 import { onAuto, sendAuto, robotLink, bridgeRequest, alliance, latestPose } from './robot.js';
-import { AUTO, autoPaths, expectedEvents, plannedPoints, autoStartPose, autoEndPose, flipStart, buildUpload, runMetrics } from '../core/autotest.js';
+import { AUTO, autoPaths, expectedEvents, plannedPoints, autoStartPose, autoEndPose, flipStart, buildUpload, runMetrics, estimateAutoSeconds } from '../core/autotest.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const HISTORY = 20;
@@ -17,6 +17,8 @@ let reqSeq = Date.now();
 let host = null;
 
 const red = () => alliance() === 'red';
+// Auto length: the project's own value, else the game's (2026: 20 s, 2025/2024: 15 s).
+const limitS = () => (store.proj && +store.proj.autoLimitS > 0 ? +store.proj.autoLimitS : currentField().autoSeconds || 15);
 const ppDir = (...p) => window.balta.joinPath(store.project.dir, 'src', 'main', 'deploy', 'pathplanner', ...p);
 const history = (name) => ((store.proj && store.proj.autoTests) || {})[name] || [];
 
@@ -84,14 +86,27 @@ async function sendAndRun() {
   sendAuto(AUTO.upload, JSON.stringify({ ...up, sent: Date.now() })); // "sent" makes every upload new to the robot
   const ok = await waitFor(() => store.autoStatus && store.autoStatus.seq !== before && ((store.autoStatus.kind === 'uploaded' && store.autoStatus.id === up.id) || store.autoStatus.kind === 'error' || store.autoStatus.kind === 'refused') && store.autoStatus, 3000);
   if (!ok || ok.kind !== 'uploaded') return finish('stopped', ok ? ok.reason || ok.text : 'the robot did not answer the upload');
-  sendAuto(AUTO.request, `${++reqSeq} run:${sel}:${up.id}`);
-  const st = await waitFor(() => store.autoStatus && ['running', 'refused', 'error'].includes(store.autoStatus.kind) && store.autoStatus.seq > ok.seq && store.autoStatus, 3000);
+  run.limitS = limitS();
+  sendAuto(AUTO.request, `${++reqSeq} run:${sel}:${up.id}:${run.limitS}`);
+  let st = await waitFor(() => store.autoStatus && ['running', 'refused', 'error'].includes(store.autoStatus.kind) && store.autoStatus.seq > ok.seq && store.autoStatus, 3000);
+  if (st && st.kind === 'error' && /unknown request/.test(st.text || '')) {
+    // an older bridge on the robot doesn't know the time limit: run without it, the app stops it instead
+    sendAuto(AUTO.request, `${++reqSeq} run:${sel}:${up.id}`);
+    st = await waitFor(() => store.autoStatus && ['running', 'refused', 'error'].includes(store.autoStatus.kind) && store.autoStatus.seq > ok.seq + 1 && store.autoStatus, 3000);
+    if (st && st.kind === 'running') status('The robot code has an older BaltaTraceBridge: the app enforces the time limit. Deploy the new one.', true);
+  }
   if (!st || st.kind !== 'running') return finish('refused', st ? st.reason || st.text : 'the robot did not start the auto');
   run.phase = 'running'; run.t0 = performance.now();
   const p0 = latestPose(); if (p0) run.samples.push({ t: 0, x: p0.x, y: p0.y, rotDeg: p0.rotDeg });
-  run.sampler = setInterval(sample, 20);
+  run.sampler = setInterval(() => { sample(); checkLimit(); }, 20);
   status(`Running ${sel}… sticks or ■ Stop stop it`);
   renderSide();
+}
+
+// The app also stops the run when time is up (the robot normally does it first), so an older robot bridge is covered too.
+function checkLimit() {
+  if (!run || run.phase !== 'running' || !run.limitS || run.limitHit) return;
+  if ((performance.now() - run.t0) / 1000 >= run.limitS + 0.25) { run.limitHit = true; sendAuto(AUTO.request, `${++reqSeq} stop`); }
 }
 
 function stopRun() {
@@ -113,7 +128,7 @@ function finish(kind, why, seconds) {
   const m = runMetrics({ samples: run.samples, planned: planned(), end: endOf(), events: run.events, expected });
   if (seconds != null) m.durationS = seconds;
   const step = Math.max(1, Math.ceil(run.samples.length / 400));
-  const entry = { at: new Date().toISOString(), id: run.id, status: kind, why: why || '', alliance: alliance(), ...m,
+  const entry = { at: new Date().toISOString(), id: run.id, status: kind, why: why || '', alliance: alliance(), limitS: limitS(), ...m,
     samples: run.samples.filter((_, i) => i % step === 0 || i === run.samples.length - 1).map((s) => [+s.x.toFixed(3), +s.y.toFixed(3)]),
     events: run.events.map((e) => ({ name: e.name, x: +e.x.toFixed(3), y: +e.y.toFixed(3), t: +e.t.toFixed(2) })) };
   run.result = entry;
@@ -135,7 +150,7 @@ onAuto((what, v) => {
     run.events.push({ name: v.name, x: p.x, y: p.y, t: (performance.now() - run.t0) / 1000 });
   } else if (what === 'status') {
     if (v.kind === 'done') finish('done', '', v.seconds);
-    else if (v.kind === 'stopped' || v.kind === 'error') finish('stopped', v.reason || v.text);
+    else if (v.kind === 'stopped' || v.kind === 'error') finish('stopped', run.limitHit ? `time limit (${run.limitS} s)` : v.reason || v.text);
   }
 });
 
@@ -173,7 +188,7 @@ function resultCard(r) {
     ${r.status !== 'done' ? `<div class="msg">Stopped: ${esc(r.why)}</div>` : ''}
     <div class="kv"><span>End position off by</span><b class="${grade(r.endErrCm)}">${fmtCm(r.endErrCm)}</b></div>
     <div class="kv"><span>End angle off by</span><b>${fmtDeg(r.endErrDeg)}</b></div>
-    <div class="kv"><span>Time</span><b>${r.durationS.toFixed(2)} s</b></div>
+    <div class="kv"><span>Time</span><b class="${r.limitS && r.durationS > r.limitS - 0.05 ? 'bad' : ''}">${r.durationS.toFixed(2)} s${r.limitS ? ` of ${r.limitS} s` : ''}</b></div>
     <div class="kv"><span>Farthest from the path</span><b class="${grade(r.maxDevCm)}">${fmtCm(r.maxDevCm)}</b></div>
     <div class="kv"><span>Events fired</span><b>${r.fired.length ? esc(r.fired.join(', ')) : 'none'}</b></div>
     ${r.missed.length ? `<div class="kv"><span>Events that didn't fire</span><b class="bad">${esc(r.missed.join(', '))}</b></div>` : ''}
@@ -216,28 +231,32 @@ export function render(el) {
       ${!loaded ? '<div class="sub">Loading…</div>' : loaded.error ? `<div class="msg">${esc(loaded.error)}</div>` : `
         <div class="sub">Paths: ${esc(autoPaths(loaded.auto).join(' → '))}</div>
         <div class="sub">Events: ${exp.length ? esc(exp.join(', ')) : 'none'}</div>
+        ${(() => { const est = estimateAutoSeconds(loaded.auto, loaded.paths), L = limitS(); return `<div class="sub">Estimated time: <b class="${est > L ? 'bad' : est > L - 2 ? 'warn' : 'ok'}">about ${est.toFixed(1)} s</b> of ${L} s${est > L ? ' — too long, the robot is stopped when time is up' : ''}</div>`; })()}
         <div class="sub">Alliance: <span class="tag ally ${alliance()}">${alliance() === 'red' ? 'RED' : 'BLUE'}</span></div>`}
       <div class="row" style="margin-top:8px">
         <button class="btn primary" id="tRun" ${busy || !loaded || loaded.error ? 'disabled' : ''}>${run && run.phase === 'sending' ? 'Sending…' : run && run.phase === 'running' ? 'Running…' : '▶ Send &amp; Run'}</button>
         <button class="btn" id="tStart" ${busy ? 'disabled' : ''} title="Drive to the start of this auto">⟲ Back to start</button>
         <button class="btn" id="tStop" ${busy ? '' : 'disabled'}>■ Stop</button>
       </div>
-      <p class="sub">The robot must be within ${AUTO.startTolM} m and ${AUTO.startTolDeg}° of the start. Sticks, ■ Stop or disabling stop it. Someone stays at the disable button.</p>
+      <div class="row" style="margin-top:6px"><label for="tLimit">Auto length</label><input class="input" id="tLimit" type="number" min="1" max="60" step="1" style="width:70px" value="${store.proj && store.proj.autoLimitS ? store.proj.autoLimitS : ''}" placeholder="${currentField().autoSeconds || 15}"><span class="sub">s (empty = ${esc(currentField().name)}: ${currentField().autoSeconds || 15} s)</span></div>
+      <p class="sub">The robot stops when the time is up, like in a match. It must be within ${AUTO.startTolM} m and ${AUTO.startTolDeg}° of the start. Sticks, ■ Stop or disabling stop it. Someone stays at the disable button.</p>
     </div>` : ''}
     <div class="section"><h3>${shown ? `Run of ${new Date(shown.at).toLocaleString()}` : 'Last run'}</h3>${resultCard(shown || last || hist[0]) || '<div class="sub">No runs yet</div>'}</div>
     ${hist.length ? `<div class="section"><h3>History</h3><table class="hist"><tr><th>When</th><th>End off</th><th>Max off</th><th>Time</th><th>Events</th></tr>
-      ${hist.map((h, i) => `<tr data-h="${i}" class="${shown === h ? 'active' : ''}"><td>${new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${h.status !== 'done' ? ' ■' : ''}</td><td class="${grade(h.endErrCm)}">${fmtCm(h.endErrCm)}</td><td class="${grade(h.maxDevCm)}">${fmtCm(h.maxDevCm)}</td><td>${h.durationS.toFixed(1)} s</td><td>${h.fired.length}/${h.fired.length + h.missed.length}</td></tr>`).join('')}
+      ${hist.map((h, i) => `<tr data-h="${i}" class="${shown === h ? 'active' : ''}"><td>${new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${h.status !== 'done' ? ' ■' : ''}</td><td class="${grade(h.endErrCm)}">${fmtCm(h.endErrCm)}</td><td class="${grade(h.maxDevCm)}">${fmtCm(h.maxDevCm)}</td><td class="${h.limitS && h.durationS > h.limitS - 0.05 ? 'bad' : ''}">${h.durationS.toFixed(1)} s</td><td>${h.fired.length}/${h.fired.length + h.missed.length}</td></tr>`).join('')}
       </table><p class="sub">Click a row to draw that run. Version ids: ${esc([...new Set(hist.map((h) => h.id))].slice(0, 4).join(', '))}${hist.length > 1 && hist[0].id !== hist[1].id ? ' (the auto changed between the last two runs)' : ''}</p></div>` : ''}`;
   el.querySelectorAll('[data-auto]').forEach((n) => n.addEventListener('click', () => { if (busy) return; sel = n.dataset.auto; shown = null; loaded = null; refresh(); renderSide(); }));
   el.querySelectorAll('[data-h]').forEach((n) => n.addEventListener('click', () => { const h = hist[+n.dataset.h]; shown = shown === h ? null : h; renderSide(); }));
   const on = (id, f) => { const b = el.querySelector(id); if (b) b.addEventListener('click', f); };
   on('#tRun', sendAndRun); on('#tStart', backToStart); on('#tStop', stopRun);
+  const li = el.querySelector('#tLimit');
+  if (li) li.addEventListener('change', () => { const v = li.value.trim(); if (v !== '' && !(+v >= 1 && +v <= 60)) { status('Auto length must be 1 to 60 s', true); li.value = store.proj.autoLimitS || ''; return; } store.proj.autoLimitS = v === '' ? null : +v; saveProj(); status(`Auto length: ${limitS()} s`); renderSide(); });
 }
 
 export function draw(ctx, v) {
   if (!loaded || loaded.error) return;
   drawRoute(ctx, v, planned(), 'rgba(220,220,220,.75)');
-  drawSpawn(ctx, v, startOf(), 0.85, 'Start');
+  drawSpawn(ctx, v, startOf(), null, 'Start');
   const live = run && run.name === sel && (run.phase === 'running' || (!shown && run.phase === 'done' && run.samples.length));
   const pts = shown ? shown.samples.map(([x, y]) => ({ x, y })) : live ? run.samples : (history(sel)[0] || { samples: [] }).samples.map(([x, y]) => ({ x, y }));
   drawTrail(ctx, v, pts, '#CB8E00', 4);

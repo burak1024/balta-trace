@@ -1,15 +1,30 @@
 // Canvas drawing for the field, trails, paths, markers and the robot.
-import { fieldToCanvas } from '../core/geometry.js';
+import { fieldToCanvas, canvasAngle } from '../core/geometry.js';
 import { imageRect } from '../core/fields.js';
 
 const C = { carpet: '#16191D', grid: '#22272E', line: '#E8E8E8', red: '#E30A17', blue: '#2F6BFF', accent: '#CB8E00', text: '#FFFFFF', muted: '#9AA3AD' };
 
 let logoImg = null;
 export function setLogo(img) { logoImg = img; }
+// Robot outline in meters (length along its heading, width across), from Project → Robot.
+let robotBox = { l: 0.9, w: 0.9 };
+export function setRobotBox(b) { if (b && b.l > 0 && b.w > 0) robotBox = b; }
+const box = (size, v) => { const b = typeof size === 'number' ? { l: size, w: size } : size || robotBox; return { L: b.l * v.scale, W: b.w * v.scale }; };
 
+// The field is drawn the normal (landscape) way around its center, turned 90 degrees in the vertical view.
 export function drawField(ctx, v, field = null, img = null) {
   ctx.fillStyle = '#0C0E10';
   ctx.fillRect(0, 0, v.width, v.height);
+  const W = v.fieldW * v.scale, H = v.fieldH * v.scale, c = fieldToCanvas({ x: v.fieldW / 2, y: v.fieldH / 2 }, v);
+  ctx.save();
+  ctx.translate(c.px, c.py);
+  if (v.vertical) ctx.rotate(-Math.PI / 2);
+  drawFieldLandscape(ctx, { ...v, vertical: false, ox: -W / 2, oy: -H / 2 }, field, img);
+  ctx.restore();
+  drawAxisLabels(ctx, v);
+}
+
+function drawFieldLandscape(ctx, v, field, img) {
   const a = fieldToCanvas({ x: 0, y: v.fieldH }, v);
   const w = v.fieldW * v.scale, h = v.fieldH * v.scale;
   if (field && field.corners && img && img.complete && img.naturalWidth) {
@@ -20,7 +35,6 @@ export function drawField(ctx, v, field = null, img = null) {
     ctx.fillRect(a.px, a.py, w, h);
     ctx.strokeStyle = 'rgba(232,232,232,.5)'; ctx.lineWidth = 1;
     ctx.strokeRect(a.px, a.py, w, h);
-    drawAxisLabels(ctx, v, a, h);
     return;
   }
   ctx.fillStyle = C.carpet;
@@ -55,12 +69,15 @@ export function drawField(ctx, v, field = null, img = null) {
   // border
   ctx.strokeStyle = C.line; ctx.lineWidth = 2;
   ctx.strokeRect(a.px, a.py, w, h);
-  drawAxisLabels(ctx, v, a, h);
 }
 
-function drawAxisLabels(ctx, v, a, h) {
+// meter marks along the field's length: under it, or left of it in the vertical view
+function drawAxisLabels(ctx, v) {
   ctx.fillStyle = C.muted; ctx.font = '11px Segoe UI';
-  for (let x = 0; x <= Math.floor(v.fieldW); x += 2) { const p = fieldToCanvas({ x, y: 0 }, v); ctx.fillText(`${x}m`, p.px + 2, a.py + h + 13); }
+  for (let x = 0; x <= Math.floor(v.fieldW); x += 2) {
+    if (v.vertical) { const p = fieldToCanvas({ x, y: v.fieldH }, v); ctx.fillText(`${x}m`, p.px - 26, p.py - 2); }
+    else { const p = fieldToCanvas({ x, y: 0 }, v); ctx.fillText(`${x}m`, p.px + 2, p.py + 13); }
+  }
 }
 
 export function drawTrail(ctx, v, points, color = C.accent, width = 3) {
@@ -95,7 +112,7 @@ export function drawZones(ctx, v, zones, strong = false) {
     ctx.fillStyle = `rgba(${rgb},${strong ? 0.2 : 0.08})`; ctx.fillRect(x, y, w, h);
     ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(${rgb},${strong ? 0.9 : 0.45})`; ctx.strokeRect(x, y, w, h);
     if (strong) {
-      ctx.translate(x + w / 2, y + h / 2); ctx.rotate(-Math.PI / 2);
+      ctx.translate(x + w / 2, y + h / 2); if (!v.vertical) ctx.rotate(-Math.PI / 2);
       ctx.font = '700 10px Segoe UI'; ctx.fillStyle = `rgba(${rgb},1)`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(z.kind === 'bump' ? 'BUMP' : 'TRENCH', 0, 0);
     }
@@ -129,35 +146,35 @@ export function drawRoute(ctx, v, pts, color = '#2ECC71') {
 }
 
 // Ghost robot where the practice robot will start.
-export function drawSpawn(ctx, v, pose, size = 0.85, label = 'Spawn') {
+export function drawSpawn(ctx, v, pose, size = null, label = 'Spawn') {
   if (!pose) return;
   const p = fieldToCanvas(pose, v);
-  const s = size * v.scale;
+  const { L, W } = box(size, v), s = Math.min(L, W), r = Math.hypot(L, W) / 2;
   ctx.save();
   ctx.translate(p.px, p.py);
-  ctx.rotate(-(pose.rotDeg || 0) * Math.PI / 180);
+  ctx.rotate(canvasAngle(pose.rotDeg, v));
   ctx.setLineDash([5, 4]); ctx.strokeStyle = '#2ECC71'; ctx.lineWidth = 2;
   ctx.fillStyle = 'rgba(46,204,113,.15)';
-  ctx.fillRect(-s / 2, -s / 2, s, s); ctx.strokeRect(-s / 2, -s / 2, s, s);
+  ctx.fillRect(-L / 2, -W / 2, L, W); ctx.strokeRect(-L / 2, -W / 2, L, W);
   ctx.setLineDash([]);
   ctx.fillStyle = '#2ECC71';
-  ctx.beginPath(); ctx.moveTo(s / 2 + 6, 0); ctx.lineTo(s / 2 - s * 0.2, -s * 0.18); ctx.lineTo(s / 2 - s * 0.2, s * 0.18); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(L / 2 + 6, 0); ctx.lineTo(L / 2 - s * 0.2, -s * 0.18); ctx.lineTo(L / 2 - s * 0.2, s * 0.18); ctx.fill();
   ctx.restore();
   ctx.font = '600 12px Segoe UI'; ctx.fillStyle = '#2ECC71';
-  ctx.fillText(label, p.px + s / 2 + 8, p.py - s / 2);
+  ctx.fillText(label, p.px + r + 6, p.py - r * 0.7);
 }
 
-export function drawRobot(ctx, v, pose, color = C.accent, size = 0.85) {
+export function drawRobot(ctx, v, pose, color = C.accent, size = null) {
   if (!pose) return;
   const p = fieldToCanvas(pose, v);
-  const s = size * v.scale;
+  const { L, W } = box(size, v), s = Math.min(L, W);
   ctx.save();
   ctx.translate(p.px, p.py);
-  ctx.rotate(-(pose.rotDeg || 0) * Math.PI / 180);
+  ctx.rotate(canvasAngle(pose.rotDeg, v));
   ctx.fillStyle = 'rgba(203,142,0,.25)'; ctx.strokeStyle = color; ctx.lineWidth = 2;
-  ctx.fillRect(-s / 2, -s / 2, s, s); ctx.strokeRect(-s / 2, -s / 2, s, s);
+  ctx.fillRect(-L / 2, -W / 2, L, W); ctx.strokeRect(-L / 2, -W / 2, L, W);
   ctx.fillStyle = '#fff';
-  ctx.beginPath(); ctx.moveTo(s / 2, 0); ctx.lineTo(s / 2 - s * 0.25, -s * 0.15); ctx.lineTo(s / 2 - s * 0.25, s * 0.15); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(L / 2, 0); ctx.lineTo(L / 2 - s * 0.25, -s * 0.15); ctx.lineTo(L / 2 - s * 0.25, s * 0.15); ctx.fill();
   ctx.restore();
 }
 

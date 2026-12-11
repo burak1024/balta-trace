@@ -167,3 +167,46 @@ describe('practice robot on red', () => {
     } finally { srv.close(); }
   });
 });
+
+import { estimatePathSeconds, estimateAutoSeconds } from '../src/core/autotest.js';
+import { getField } from '../src/core/fields.js';
+describe('auto time', () => {
+  it('knows each game\'s auto length', () => {
+    expect(getField('2026-rebuilt').autoSeconds).toBe(20);
+    expect(getField('2025-reefscape').autoSeconds).toBe(15);
+    expect(getField('2024-crescendo').autoSeconds).toBe(15);
+  });
+  it('estimates a path with a trapezoid speed profile', () => {
+    const straight = (L, v, a) => ({ waypoints: [wp(0, 0, L / 3, 0), wp(L, 0, null, null, 2 * L / 3, 0)], globalConstraints: { maxVelocity: v, maxAcceleration: a } });
+    expect(estimatePathSeconds(straight(6, 3, 3))).toBeCloseTo(3, 2);   // 6/3 + 3/3
+    expect(estimatePathSeconds(straight(1, 3, 3))).toBeCloseTo(2 * Math.sqrt(1 / 3), 2); // never reaches full speed
+  });
+  it('adds paths and waits of an auto', () => {
+    const p = { waypoints: [wp(0, 0, 2, 0), wp(6, 0, null, null, 4, 0)], globalConstraints: { maxVelocity: 3, maxAcceleration: 3 } };
+    const auto = { command: { type: 'sequential', data: { commands: [{ type: 'path', data: { pathName: 'a' } }, { type: 'wait', data: { waitTime: 1.5 } }, { type: 'path', data: { pathName: 'a' } }] } } };
+    expect(estimateAutoSeconds(auto, { a: p })).toBeCloseTo(7.5, 2);
+  });
+});
+
+describe('time limit on the practice robot', () => {
+  it('stops the auto when the time is up', async () => {
+    const srv = await startFakeRobot({ port: 5893 });
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    try {
+      const c = new NT4Client('ws://localhost:5893/nt/test', { WebSocketImpl: WebSocket, decodeMulti, encode });
+      const status = [];
+      c.subscribe(AUTO.status, (v) => status.push(parseAutoStatus(v)));
+      c.publish(AUTO.upload, 'string'); c.publish(AUTO.request, 'string');
+      c.connect(); await sleep(300);
+      const p = { ...P1, eventMarkers: [], waypoints: [wp(1, 1, 3, 1), wp(9, 1, null, null, 7, 1)], globalConstraints: { maxVelocity: 2 } };
+      const auto = { command: { type: 'sequential', data: { commands: [{ type: 'path', data: { pathName: 'p' } }] } } };
+      const up = buildUpload('L', JSON.stringify(auto), { p: JSON.stringify(p) });
+      c.setValue(AUTO.upload, JSON.stringify(up)); await sleep(100);
+      c.sendText('bt-spawn', { x: 1, y: 1, heading: Math.PI / 2, field: { id: 'plain', w: 16.54, h: 8.07 }, robotHalf: 0.45 });
+      await sleep(60);
+      c.setValue(AUTO.request, `1 run:L:${up.id}:0.5`); await sleep(900);
+      expect(status.at(-1)).toMatchObject({ kind: 'stopped', reason: 'time limit (0.5 s)' });
+      c.close();
+    } finally { srv.close(); }
+  });
+});

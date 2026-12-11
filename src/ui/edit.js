@@ -39,7 +39,7 @@ export function draw(ctx, v) {
   const p = store.path;
   if (!p) return;
   // rotation previews: start, targets, end
-  const ghost = (pos, rot) => { const pt = pointOnPath(p, pos); drawRobot(ctx, v, { ...pt, rotDeg: rot }, 'rgba(255,255,255,.5)', 0.85); };
+  const ghost = (pos, rot) => { const pt = pointOnPath(p, pos); drawRobot(ctx, v, { ...pt, rotDeg: rot }, 'rgba(255,255,255,.5)'); };
   ghost(0, p.idealStartingState.rotation);
   for (const t of p.rotationTargets) ghost(t.waypointRelativePos, t.rotationDegrees);
   ghost(segs(), p.goalEndState.rotation);

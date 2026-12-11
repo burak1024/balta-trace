@@ -34,3 +34,23 @@ describe('geometry', () => {
     expect(back.y).toBeCloseTo(f.y, 9);
   });
 });
+
+import { makeView as mv, fieldToCanvas as f2c, canvasToField as c2f, canvasAngle } from '../src/core/geometry.js';
+describe('vertical view', () => {
+  const v = mv(500, 1000, 20, 16, 8, true);
+  it('fits the field turned 90 degrees, blue wall at the bottom', () => {
+    expect(v.scale).toBeCloseTo(Math.min(460 / 8, 960 / 16), 9);
+    const blueLeft = f2c({ x: 0, y: 8 }, v), redRight = f2c({ x: 16, y: 0 }, v);
+    expect(blueLeft.py).toBeGreaterThan(redRight.py);   // x grows upward
+    expect(blueLeft.px).toBeLessThan(redRight.px);      // y grows to the left
+  });
+  it('round-trips points', () => {
+    const p = c2f(f2c({ x: 3.2, y: 5.1 }, v), v);
+    expect(p.x).toBeCloseTo(3.2, 9); expect(p.y).toBeCloseTo(5.1, 9);
+  });
+  it('turns headings with the field', () => {
+    expect(canvasAngle(0, mv(1000, 500))).toBeCloseTo(0, 9);
+    expect(canvasAngle(0, v)).toBeCloseTo(-Math.PI / 2, 9);     // facing red = up
+    expect(canvasAngle(90, v)).toBeCloseTo(-Math.PI, 9);        // facing +y = left
+  });
+});

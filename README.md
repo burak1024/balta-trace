@@ -123,6 +123,7 @@ Test every auto in the project on the robot without rebuilding or deploying betw
 3. In **Test**, pick an auto. Click **⟲ Back to start** if the robot isn't on the auto's start: it has to be within **0.5 m and 15°**, because a PathPlanner auto resets the robot's position to its start.
 4. Click **▶ Send & Run**. The app sends the auto and its paths (as saved on disk) to the roboRIO's deploy folder and runs them. No deploy needed. Your next normal deploy replaces what was sent.
 5. Stop any time: **■ Stop**, **Esc**, any stick input, or disabling. The run also stops when the app goes quiet for 0.5 s.
+6. **Time limit:** the run stops when the auto period is over, like in a match: 20 s for 2026 REBUILT, 15 s for 2025 and 2024. Change it under **Auto length** (empty = the field's). The tab also shows an **estimated time** for each auto (its paths and waits) and warns when it won't fit.
 
 After each run the field shows the **planned path** (grey, dashed) and **what the robot drove** (gold), with dots where event markers fired. The result shows how far off it ended (cm, °), the run time, the farthest it got from the path, and which events fired or didn't. The last 20 runs of each auto are kept in the project. Click a row to draw that run again. If the auto changed between runs, the history says so.
 
@@ -131,7 +132,13 @@ Notes:
 - If the open path in **Edit** has unsaved changes, you're asked first: the robot always runs the saved file.
 - Works with the **practice robot** too (it follows the paths and respects the walls), so you can try the tab with no hardware.
 
+## Turning the field
+
+The **⇅** button next to the field picker shows the field vertical (blue alliance at the bottom, red at the top). **⇄** turns it back. Everything works the same way in both views.
+
 ## Robot size
+
+The robot on the field is drawn at this size (length along its front), so you can see how much room it really takes.
 
 **Project → Robot**: the robot's **width** and **length** with bumpers, and its **height** at the tallest point (cm). Empty boxes use the size in PathPlanner's `deploy/pathplanner/settings.json`, else 90 × 90 cm. The walls, **Drive there** routes, path checks and `navgrid.json` use the longer side, and the height decides whether the robot fits under the TRENCH (56.5 cm) and the TOWER supports (72 cm). **Save size to PathPlanner settings.json** writes the width and length there too (only those two values; it asks first).
 

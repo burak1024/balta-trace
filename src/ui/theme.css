@@ -216,3 +216,5 @@ table.hist th { text-align: left; color: var(--muted); font-weight: 500; padding
 table.hist td { padding: 4px; border-bottom: 1px solid var(--line); }
 table.hist tr[data-h] { cursor: pointer; }
 table.hist tr[data-h]:hover, table.hist tr.active { background: var(--panel-2); }
+
+.turnbtn { padding: 4px 9px; font-size: 15px; line-height: 1; margin-left: 6px; }

@@ -6,11 +6,11 @@
 const frac = (tl, br, imgW, imgH) => ({ tl: [tl[0] / imgW, tl[1] / imgH], br: [br[0] / imgW, br[1] / imgH] });
 
 export const FIELDS = [
-  { id: '2026-rebuilt', name: '2026 REBUILT', w: 16.535, h: 8.069, image: 'assets/fields/2026-rebuilt.jpg', corners: frac([524, 94], [3378, 1490], 3901, 1583) },
-  { id: '2026-rebuilt-no-fuel', name: '2026 REBUILT (no fuel)', w: 16.535, h: 8.069, image: 'assets/fields/2026-rebuilt-no-fuel.jpg', corners: frac([524, 94], [3378, 1490], 3901, 1583) },
-  { id: '2025-reefscape', name: '2025 REEFSCAPE', w: 17.548, h: 8.052, image: 'assets/fields/2025-reefscape.jpg', corners: frac([421, 91], [3352, 1437], 3773, 1528) },
-  { id: '2024-crescendo', name: '2024 CRESCENDO', w: 16.542, h: 8.211, image: 'assets/fields/2024-crescendo.jpg', corners: frac([513, 78], [3327, 1475], 3840, 1554) },
-  { id: 'plain', name: 'Plain grid', w: 16.541, h: 8.069, image: null, corners: null },
+  { id: '2026-rebuilt', name: '2026 REBUILT', autoSeconds: 20, w: 16.535, h: 8.069, image: 'assets/fields/2026-rebuilt.jpg', corners: frac([524, 94], [3378, 1490], 3901, 1583) },
+  { id: '2026-rebuilt-no-fuel', name: '2026 REBUILT (no fuel)', autoSeconds: 20, w: 16.535, h: 8.069, image: 'assets/fields/2026-rebuilt-no-fuel.jpg', corners: frac([524, 94], [3378, 1490], 3901, 1583) },
+  { id: '2025-reefscape', name: '2025 REEFSCAPE', autoSeconds: 15, w: 17.548, h: 8.052, image: 'assets/fields/2025-reefscape.jpg', corners: frac([421, 91], [3352, 1437], 3773, 1528) },
+  { id: '2024-crescendo', name: '2024 CRESCENDO', autoSeconds: 15, w: 16.542, h: 8.211, image: 'assets/fields/2024-crescendo.jpg', corners: frac([513, 78], [3327, 1475], 3840, 1554) },
+  { id: 'plain', name: 'Plain grid', autoSeconds: 15, w: 16.541, h: 8.069, image: null, corners: null },
 ];
 
 export const DEFAULT_FIELD = '2026-rebuilt';

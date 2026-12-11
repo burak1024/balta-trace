@@ -49,7 +49,7 @@ import frc.robot.subsystems.swerve.CommandSwerveDrivetrain;
  *   /BaltaTrace/Status       string the app shows
  *
  *   /BaltaTrace/Upload       string JSON {id, files:[{kind:"auto"|"path", name, text}]}, written by the app
- *   /BaltaTrace/AutoRequest  string "&lt;n&gt; run:&lt;auto&gt;:&lt;id&gt;" | "&lt;n&gt; stop"
+ *   /BaltaTrace/AutoRequest  string "&lt;n&gt; run:&lt;auto&gt;:&lt;id&gt;[:&lt;limit s&gt;]" | "&lt;n&gt; stop"
  *   /BaltaTrace/Heartbeat    double, changes every 100 ms while the app is running an auto
  *   /BaltaTrace/AutoStatus   string "&lt;n&gt; uploaded:&lt;id&gt;" | running:&lt;auto&gt; | done:&lt;auto&gt;:&lt;s&gt; | stopped:&lt;why&gt; | refused:&lt;why&gt; | error:&lt;text&gt;
  *   /BaltaTrace/Event        string "&lt;n&gt;:&lt;eventName&gt;" each time an event marker fires
@@ -63,7 +63,8 @@ import frc.robot.subsystems.swerve.CommandSwerveDrivetrain;
  *        them without a deploy. A normal deploy replaces them.
  * run:   runs an uploaded auto. Only while enabled in teleop, only the version that was uploaded last,
  *        and only within 0.5 m / 15 deg of the auto's start (the auto resets the pose to its start).
- *        Stops on the Stop button, any stick input, disabling, or when the app goes quiet for 0.5 s.
+ *        Stops on the Stop button, any stick input, disabling, the time limit (the game's auto length),
+ *        or when the app goes quiet for 0.5 s.
  */
 public class BaltaTraceBridge {
     private static final PathConstraints kGotoConstraints = new PathConstraints(
@@ -73,7 +74,7 @@ public class BaltaTraceBridge {
     private static final double kHeartbeatTimeout = 0.5;
     private static final int kMaxUploadChars = 256 * 1024;
     private static final Pattern kName = Pattern.compile("^[^\\\\/:*?\"<>|\\x00-\\x1f]{1,100}$");
-    private static final Pattern kRun = Pattern.compile("^run:(.+):([0-9a-f]{8})$");
+    private static final Pattern kRun = Pattern.compile("^run:(.+?):([0-9a-f]{8})(?::(\\d+(?:\\.\\d+)?))?$");
 
     private final CommandSwerveDrivetrain drivetrain;
     private final BooleanSupplier driverOverride;
@@ -254,6 +255,7 @@ public class BaltaTraceBridge {
             return;
         }
         String name = m.group(1), id = m.group(2);
+        double limit = m.group(3) == null ? 0 : Double.parseDouble(m.group(3));
         if (!DriverStation.isTeleopEnabled()) {
             setAuto("refused:enable the robot in teleop first");
             return;
@@ -291,12 +293,14 @@ public class BaltaTraceBridge {
         double t0 = Timer.getFPGATimestamp();
         autoStopRequested = false;
         autoCommand = auto
-                .until(() -> autoStopRequested || driverOverride.getAsBoolean() || !DriverStation.isTeleopEnabled() || !heartbeatFresh())
+                .until(() -> autoStopRequested || driverOverride.getAsBoolean() || !DriverStation.isTeleopEnabled() || !heartbeatFresh()
+                        || (limit > 0 && Timer.getFPGATimestamp() - t0 >= limit))
                 .finallyDo(interrupted -> {
                     if (autoStopRequested) setAuto("stopped:" + autoStopReason);
                     else if (driverOverride.getAsBoolean()) setAuto("stopped:driver took over");
                     else if (!DriverStation.isTeleopEnabled()) setAuto("stopped:robot disabled");
                     else if (!heartbeatFresh()) setAuto("stopped:app disconnected");
+                    else if (limit > 0 && Timer.getFPGATimestamp() - t0 >= limit) setAuto(String.format("stopped:time limit (%.0f s)", limit));
                     else if (interrupted) setAuto("stopped:interrupted");
                     else setAuto(String.format("done:%s:%.2f", name, Timer.getFPGATimestamp() - t0));
                 });

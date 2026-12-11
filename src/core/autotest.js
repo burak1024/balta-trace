@@ -135,3 +135,23 @@ export function runSteps(auto, paths, per = 20) {
   visit(auto && auto.command);
   return steps;
 }
+
+// Rough time of one path: length over a trapezoid speed profile (start and end at rest).
+export function estimatePathSeconds(path, per = 20) {
+  const pts = plannedPoints(['p'], { p: path }, per);
+  let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+  const g = path.globalConstraints || {}, v = +g.maxVelocity || 3, a = +g.maxAcceleration || 3;
+  return L > (v * v) / a ? L / v + v / a : 2 * Math.sqrt(L / a);
+}
+// Rough time of an auto: its paths and waits one after another (parallel groups count their longest part).
+export function estimateAutoSeconds(auto, paths) {
+  const t = (c) => {
+    if (!c || typeof c !== 'object') return 0;
+    if (c.type === 'path') { const p = paths[c.data && c.data.pathName]; return p && Array.isArray(p.waypoints) && p.waypoints.length > 1 ? estimatePathSeconds(p) : 0; }
+    if (c.type === 'wait') return Math.max(0, +(c.data && c.data.waitTime) || 0);
+    const kids = (c.data && Array.isArray(c.data.commands)) ? c.data.commands.map(t) : [];
+    if (!kids.length) return 0;
+    return c.type === 'sequential' ? kids.reduce((s, x) => s + x, 0) : Math.max(...kids);
+  };
+  return t(auto && auto.command);
+}
