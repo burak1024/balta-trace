@@ -1,7 +1,7 @@
 // Record tab: drive the robot; controller buttons and keyboard keys drop event markers / zones; then make a path.
 import { store, status, setHud, renderSide, showTab, currentField } from './app.js';
 import { drawTrail, drawMarkers } from './field.js';
-import { readGamepads, alliance, bridgeRequest, obstacles, robotHalf } from './robot.js';
+import { readGamepads, alliance, bridgeRequest, obstacles, robotHalf, clearance } from './robot.js';
 import { buildGrid, toNavgrid } from '../core/obstacles.js';
 import { renderSpawn, pointer as spawnPointer, key as spawnKey } from './project.js';
 import { saveProj } from './projects.js';
@@ -11,6 +11,7 @@ import { buttonIndices } from '../core/bindings.js';
 import { inputLabel, buttonLabel } from '../core/keys.js';
 import { recordingToPath } from '../core/pathfit.js';
 import { setPath } from './edit.js';
+import { autoLimit, limitInput, wireLimit } from './autolimit.js';
 import { recorderBindings, padInputs, isZoneMode, loadCustom } from './events.js';
 
 let rec = null, timer = null, startedAt = 0, last = null, padPrev = new Map(), legend = [];
@@ -44,6 +45,7 @@ function startRec() {
     const now = performance.now();
     const pose = store.poseStatus === 'ok' ? store.pose : null;
     rec.sample(now, pose);
+    if ((now - startedAt) / 1000 >= autoLimit()) { pollPads(now); stopRec(`Time's up (${autoLimit()} s): recording stopped, like the end of auto`); return; }
     if (pose) store.liveTrail.push({ x: pose.x, y: pose.y });
     pollPads(now);
   }, 20);
@@ -51,10 +53,10 @@ function startRec() {
   renderSide();
 }
 
-function stopRec() {
+function stopRec(why) {
   clearInterval(timer); timer = null;
   last = rec.stop(); rec = null;
-  status(`Recorded ${last.samples.length} samples, ${last.events.length} events`);
+  status(why || `Recorded ${last.samples.length} samples, ${last.events.length} events`);
   renderSide();
 }
 
@@ -95,7 +97,8 @@ export function render(el) {
     </div>
     <div class="section">
       <button class="btn primary block big" id="recBtn" ${!rec && !ready ? 'disabled' : ''}>${rec ? '■ STOP' : '● REC'}</button>
-      <p class="sub" style="margin-top:6px">Start / stop: <span class="btnkey">R</span></p>
+      <p class="sub" style="margin-top:6px">Start / stop: <span class="btnkey">R</span>. Recording stops by itself when the auto time is up.</p>
+      ${limitInput('rLimit')}
     </div>
     <div class="section"><h3>Events</h3>
       <div class="legend" id="legend">${legend.map((r, i) => `
@@ -121,6 +124,7 @@ export function render(el) {
     </div>
     <div id="result"></div>`;
   el.querySelector('#recBtn').addEventListener('click', toggle);
+  wireLimit(el, 'rLimit');
   if (store.proj) renderSpawn(el.querySelector('#spawnHost'));
   el.querySelector('#alSel').addEventListener('change', (e) => { if (store.proj) { store.proj.alliance = e.target.value; saveProj(); } renderSide(); });
   const ask = (action, done) => { const err = bridgeRequest(action); status(err || done, !!err); };
@@ -154,7 +158,7 @@ function makePath() {
   const s = store.settings;
   const red = alliance() === 'red';
   try {
-    const path = recordingToPath(red ? flipRecording(last, currentField()) : last, { eps: s.eps, constraints: { maxVelocity: s.maxVelocity, maxAcceleration: s.maxAcceleration, maxAngularVelocity: s.maxAngularVelocity, maxAngularAcceleration: s.maxAngularAcceleration } });
+    const path = recordingToPath(red ? flipRecording(last, currentField()) : last, { eps: s.eps, constraints: { maxVelocity: s.maxVelocity, maxAcceleration: s.maxAcceleration, maxAngularVelocity: s.maxAngularVelocity, maxAngularAcceleration: s.maxAngularAcceleration }, clear: clearance() });
     setPath(path);
     showTab('edit');
     if (red) status('Recorded on red: saved from the blue side (PathPlanner flips it back on red)');
@@ -195,7 +199,8 @@ export function tick() {
   if (rec) {
     const t = (performance.now() - startedAt) / 1000;
     const active = rec.liveZones().map((z) => z.name);
-    setHud(`<span class="chip rec">● REC ${t.toFixed(1)} s</span><span class="chip">${rec.samples.length} samples · ${rec.events.length} events</span>${active.map((n) => `<span class="chip" style="color:#F5B400">━ ${esc(n)}</span>`).join('')}`);
+    const L = autoLimit(), left = L - t;
+    setHud(`<span class="chip rec">● REC ${t.toFixed(1)} / ${L} s</span>${left <= 3 ? `<span class="chip" style="color:#E5484D">${Math.max(0, left).toFixed(1)} s left</span>` : ''}<span class="chip">${rec.samples.length} samples · ${rec.events.length} events</span>${active.map((n) => `<span class="chip" style="color:#F5B400">━ ${esc(n)}</span>`).join('')}`);
     // highlight inputs that are down
     document.querySelectorAll('#legend [data-lk]').forEach((n) => {
       const r = legend[+n.dataset.lk];

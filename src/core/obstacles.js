@@ -9,6 +9,7 @@
 // Robots are squares of half-size r. Collisions use the turned square; routes and path checks treat it as
 // lined up with the field.
 import { pointOnPath } from './bezier.js';
+import { headingAt } from './pathfit.js';
 import { TRENCH_CLEARANCE_CM } from './zones.js';
 
 const FROM_WALL = 4.03, BUMP_DEPTH = 1.128, TRENCH_DEPTH = 1.194, HUB = 1.19, BUMP_WIDTH = 1.854;
@@ -186,4 +187,23 @@ export function pathHits(path, field, obstacles, r, step = 0.005) {
     if (run) out.push(run);
   }
   return out.sort((a, b) => a.startPos - b.startPos);
+}
+
+// Where the robot's corners hit a wall because of how it is turned (its centre is clear, but turned it
+// sticks out). Same shape as pathHits, with kind 'turn' and the wall it would hit in 'wall'.
+export function turnHits(path, field, obstacles, r, step = 0.01, room = 0.02) {
+  if (!path || path.waypoints.length < 2) return [];
+  const last = path.waypoints.length - 1, heading = headingAt(path), out = [];
+  let run = null;
+  for (let s = 0; s <= last + 1e-9; s += step) {
+    const pos = Math.min(s, last), p = pointOnPath(path, pos);
+    const e = reach((heading(pos) * Math.PI) / 180, r) + room; // turned corners get a little room too
+    const straight = outside(p, r, field) || obstacles.some((o) => hit(o, p, r));
+    const what = straight || e <= r + room + 1e-6 ? null : outside(p, e, field) ? { kind: 'wall', side: '' } : obstacles.find((o) => hit(o, p, e));
+    if (what && !run) run = { kind: 'turn', wall: what.kind, side: what.side || '', startPos: +pos.toFixed(3), endPos: +pos.toFixed(3) };
+    else if (what) run.endPos = +pos.toFixed(3);
+    else if (run) { out.push(run); run = null; }
+  }
+  if (run) out.push(run);
+  return out;
 }

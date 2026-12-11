@@ -130,7 +130,7 @@ describe('practice robot runs an uploaded auto', () => {
       await sleep(1500);
       expect(status.at(-1)).toMatchObject({ kind: 'done', auto: 'A' });
       expect(evs).toEqual(['Intake', 'Shoot']);
-      expect(poses.at(-1)[0]).toBeCloseTo(2, 1); expect(poses.at(-1)[1]).toBeCloseTo(2, 1); expect(poses.at(-1)[2]).toBeCloseTo(180, 0);
+      expect(poses.at(-1)[0]).toBeCloseTo(2, 1); expect(poses.at(-1)[1]).toBeCloseTo(2, 1); expect(Math.abs(((poses.at(-1)[2] - 180) % 360 + 540) % 360 - 180)).toBeLessThan(0.5); // 180° and -180° are the same heading
       // run again and stop halfway
       c.sendText('bt-spawn', { x: 1, y: 1, heading: Math.PI / 2, field: { id: 'plain', w: 16.54, h: 8.07 }, robotHalf: 0.45 });
       await sleep(60);
@@ -208,5 +208,18 @@ describe('time limit on the practice robot', () => {
       expect(status.at(-1)).toMatchObject({ kind: 'stopped', reason: 'time limit (0.5 s)' });
       c.close();
     } finally { srv.close(); }
+  });
+});
+
+describe('practice robot headings', () => {
+  it('follows the rotation targets, not just start to end', () => {
+    const p = { ...P1, eventMarkers: [], waypoints: [wp(0, 0, 1, 0), wp(3, 0, 2, 0, 4, 0), wp(6, 0, null, null, 5, 0)],
+      idealStartingState: { velocity: 0, rotation: 0 }, goalEndState: { velocity: 0, rotation: 0 }, rotationTargets: [{ waypointRelativePos: 1, rotationDegrees: 90 }] };
+    const auto = { command: { type: 'sequential', data: { commands: [{ type: 'path', data: { pathName: 'p' } }] } } };
+    const st = runSteps(auto, { p }, 20)[0];
+    expect(st.headings[0]).toBeCloseTo(0, 6);
+    expect(st.headings[20]).toBeCloseTo(90, 6);   // at waypoint 1
+    expect(st.headings[10]).toBeCloseTo(45, 6);
+    expect(st.headings[40]).toBeCloseTo(0, 6);
   });
 });

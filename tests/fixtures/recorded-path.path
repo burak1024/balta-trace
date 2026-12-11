@@ -1,0 +1,1186 @@
+{
+  "version": "2025.0",
+  "waypoints": [
+    {
+      "anchor": {
+        "x": 4.32,
+        "y": 0.73
+      },
+      "prevControl": null,
+      "nextControl": {
+        "x": 4.3352,
+        "y": 0.6367
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 4.3655,
+        "y": 0.45
+      },
+      "prevControl": {
+        "x": 4.2719,
+        "y": 0.4634
+      },
+      "nextControl": {
+        "x": 4.9937,
+        "y": 0.3598
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 6.2695,
+        "y": 0.45
+      },
+      "prevControl": {
+        "x": 5.6376,
+        "y": 0.3904
+      },
+      "nextControl": {
+        "x": 6.464,
+        "y": 0.4684
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 6.8082,
+        "y": 0.6806
+      },
+      "prevControl": {
+        "x": 6.6586,
+        "y": 0.5551
+      },
+      "nextControl": {
+        "x": 6.9245,
+        "y": 0.7782
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 7.0231,
+        "y": 1.0822
+      },
+      "prevControl": {
+        "x": 6.8825,
+        "y": 1.1395
+      },
+      "nextControl": {
+        "x": 7.246,
+        "y": 0.9913
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 7.3729,
+        "y": 0.4503
+      },
+      "prevControl": {
+        "x": 7.1443,
+        "y": 0.5258
+      },
+      "nextControl": {
+        "x": 7.7378,
+        "y": 0.3297
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 8.5176,
+        "y": 0.5884
+      },
+      "prevControl": {
+        "x": 8.2021,
+        "y": 0.369
+      },
+      "nextControl": {
+        "x": 8.8059,
+        "y": 0.7889
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 8.9518,
+        "y": 1.5484
+      },
+      "prevControl": {
+        "x": 8.8932,
+        "y": 1.2021
+      },
+      "nextControl": {
+        "x": 9.0452,
+        "y": 2.1006
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 8.9641,
+        "y": 3.2284
+      },
+      "prevControl": {
+        "x": 9.1066,
+        "y": 2.6868
+      },
+      "nextControl": {
+        "x": 8.8412,
+        "y": 3.6957
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 8.1879,
+        "y": 4.4525
+      },
+      "prevControl": {
+        "x": 8.2745,
+        "y": 3.9772
+      },
+      "nextControl": {
+        "x": 8.1241,
+        "y": 4.8027
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 8.5587,
+        "y": 5.4539
+      },
+      "prevControl": {
+        "x": 8.5345,
+        "y": 5.0988
+      },
+      "nextControl": {
+        "x": 8.6079,
+        "y": 6.1758
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 8.4038,
+        "y": 7.619
+      },
+      "prevControl": {
+        "x": 9.0972,
+        "y": 7.4125
+      },
+      "nextControl": {
+        "x": 6.1309,
+        "y": 8.2959
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 1.2891,
+        "y": 7.619
+      },
+      "prevControl": {
+        "x": 3.6606,
+        "y": 7.6421
+      },
+      "nextControl": {
+        "x": 1.1536,
+        "y": 7.6177
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 0.8891,
+        "y": 7.5459
+      },
+      "prevControl": {
+        "x": 1.0016,
+        "y": 7.6215
+      },
+      "nextControl": {
+        "x": 0.7069,
+        "y": 7.4235
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 0.45,
+        "y": 7.0552
+      },
+      "prevControl": {
+        "x": 0.4933,
+        "y": 7.2704
+      },
+      "nextControl": {
+        "x": 0.3416,
+        "y": 6.5163
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 0.4585,
+        "y": 5.406
+      },
+      "prevControl": {
+        "x": 0.3597,
+        "y": 5.9468
+      },
+      "nextControl": {
+        "x": 0.5347,
+        "y": 4.9888
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 0.9645,
+        "y": 4.2386
+      },
+      "prevControl": {
+        "x": 0.9674,
+        "y": 4.6627
+      },
+      "nextControl": {
+        "x": 0.9633,
+        "y": 4.066
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 0.45,
+        "y": 4.1799
+      },
+      "prevControl": {
+        "x": 0.4892,
+        "y": 4.348
+      },
+      "nextControl": {
+        "x": 0.2874,
+        "y": 3.4825
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 0.45,
+        "y": 2.0315
+      },
+      "prevControl": {
+        "x": 0.3313,
+        "y": 2.7377
+      },
+      "nextControl": {
+        "x": 0.5131,
+        "y": 1.6557
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 0.9811,
+        "y": 1.0192
+      },
+      "prevControl": {
+        "x": 0.7265,
+        "y": 1.3027
+      },
+      "nextControl": {
+        "x": 1.2162,
+        "y": 0.7574
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 1.8702,
+        "y": 0.45
+      },
+      "prevControl": {
+        "x": 1.5198,
+        "y": 0.4828
+      },
+      "nextControl": {
+        "x": 3.596,
+        "y": 0.2887
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 7.0702,
+        "y": 0.45
+      },
+      "prevControl": {
+        "x": 5.3385,
+        "y": 0.3751
+      },
+      "nextControl": {
+        "x": 7.2846,
+        "y": 0.4593
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 7.6632,
+        "y": 0.7004
+      },
+      "prevControl": {
+        "x": 7.5432,
+        "y": 0.5225
+      },
+      "nextControl": {
+        "x": 7.9854,
+        "y": 1.1782
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 8.3182,
+        "y": 2.3004
+      },
+      "prevControl": {
+        "x": 8.2894,
+        "y": 1.7248
+      },
+      "nextControl": {
+        "x": 8.3943,
+        "y": 3.8229
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 7.9709,
+        "y": 6.8604
+      },
+      "prevControl": {
+        "x": 8.139,
+        "y": 5.3453
+      },
+      "nextControl": {
+        "x": 7.9416,
+        "y": 7.1243
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 7.7281,
+        "y": 7.619
+      },
+      "prevControl": {
+        "x": 7.9904,
+        "y": 7.5777
+      },
+      "nextControl": {
+        "x": 6.2229,
+        "y": 7.8562
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 3.1568,
+        "y": 7.619
+      },
+      "prevControl": {
+        "x": 4.6741,
+        "y": 7.7589
+      },
+      "nextControl": {
+        "x": 2.7818,
+        "y": 7.5844
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 2.1507,
+        "y": 7.1048
+      },
+      "prevControl": {
+        "x": 2.4306,
+        "y": 7.3567
+      },
+      "nextControl": {
+        "x": 1.958,
+        "y": 6.9314
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 1.8091,
+        "y": 6.4061
+      },
+      "prevControl": {
+        "x": 1.8243,
+        "y": 6.6649
+      },
+      "nextControl": {
+        "x": 1.7091,
+        "y": 4.7024
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 1.8091,
+        "y": 1.2861
+      },
+      "prevControl": {
+        "x": 1.636,
+        "y": 2.984
+      },
+      "nextControl": {
+        "x": 1.844,
+        "y": 0.9434
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 2.4164,
+        "y": 0.45
+      },
+      "prevControl": {
+        "x": 2.0762,
+        "y": 0.5041
+      },
+      "nextControl": {
+        "x": 3.9481,
+        "y": 0.2065
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 7.0693,
+        "y": 0.45
+      },
+      "prevControl": {
+        "x": 5.5217,
+        "y": 0.3481
+      },
+      "nextControl": {
+        "x": 7.3008,
+        "y": 0.4652
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 7.6732,
+        "y": 0.796
+      },
+      "prevControl": {
+        "x": 7.451,
+        "y": 0.7294
+      },
+      "nextControl": {
+        "x": 7.8629,
+        "y": 0.8528
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 8.2671,
+        "y": 0.8089
+      },
+      "prevControl": {
+        "x": 8.0828,
+        "y": 0.7364
+      },
+      "nextControl": {
+        "x": 8.3685,
+        "y": 0.8488
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 8.4284,
+        "y": 1.0931
+      },
+      "prevControl": {
+        "x": 8.4253,
+        "y": 0.9842
+      },
+      "nextControl": {
+        "x": 8.4794,
+        "y": 2.879
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 8.4284,
+        "y": 6.4531
+      },
+      "prevControl": {
+        "x": 8.6064,
+        "y": 4.6753
+      },
+      "nextControl": {
+        "x": 8.3847,
+        "y": 6.8897
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 7.7771,
+        "y": 7.597
+      },
+      "prevControl": {
+        "x": 8.2057,
+        "y": 7.5033
+      },
+      "nextControl": {
+        "x": 6.3763,
+        "y": 7.9033
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 3.4759,
+        "y": 7.5362
+      },
+      "prevControl": {
+        "x": 4.8696,
+        "y": 7.8731
+      },
+      "nextControl": {
+        "x": 3.006,
+        "y": 7.4226
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 2.6357,
+        "y": 6.3541
+      },
+      "prevControl": {
+        "x": 2.8441,
+        "y": 6.7903
+      },
+      "nextControl": {
+        "x": 2.3575,
+        "y": 5.7717
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 2.0324,
+        "y": 4.5141
+      },
+      "prevControl": {
+        "x": 2.1025,
+        "y": 5.1557
+      },
+      "nextControl": {
+        "x": 1.8991,
+        "y": 3.2947
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 2.0324,
+        "y": 0.8341
+      },
+      "prevControl": {
+        "x": 1.9794,
+        "y": 2.0596
+      },
+      "nextControl": {
+        "x": 2.0384,
+        "y": 0.6949
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 2.2078,
+        "y": 0.4548
+      },
+      "prevControl": {
+        "x": 2.0688,
+        "y": 0.4633
+      },
+      "nextControl": {
+        "x": 3.8625,
+        "y": 0.353
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 7.181,
+        "y": 0.5175
+      },
+      "prevControl": {
+        "x": 5.5371,
+        "y": 0.3026
+      },
+      "nextControl": {
+        "x": 7.4683,
+        "y": 0.5551
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 7.7451,
+        "y": 1.1788
+      },
+      "prevControl": {
+        "x": 7.6181,
+        "y": 0.9184
+      },
+      "nextControl": {
+        "x": 7.9918,
+        "y": 1.6846
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 8.284,
+        "y": 2.7788
+      },
+      "prevControl": {
+        "x": 8.2223,
+        "y": 2.2194
+      },
+      "nextControl": {
+        "x": 8.3776,
+        "y": 3.6274
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 8.2037,
+        "y": 5.3388
+      },
+      "prevControl": {
+        "x": 8.3786,
+        "y": 4.5032
+      },
+      "nextControl": {
+        "x": 8.0355,
+        "y": 6.1426
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 7.271,
+        "y": 7.619
+      },
+      "prevControl": {
+        "x": 7.9961,
+        "y": 7.2336
+      },
+      "nextControl": {
+        "x": 6.311,
+        "y": 8.1293
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 4.0098,
+        "y": 7.5679
+      },
+      "prevControl": {
+        "x": 5.0462,
+        "y": 7.8964
+      },
+      "nextControl": {
+        "x": 3.4501,
+        "y": 7.3905
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 2.8707,
+        "y": 6.2242
+      },
+      "prevControl": {
+        "x": 3.1828,
+        "y": 6.7216
+      },
+      "nextControl": {
+        "x": 2.5552,
+        "y": 5.7214
+      },
+      "isLocked": false,
+      "linkedName": null
+    },
+    {
+      "anchor": {
+        "x": 2.146,
+        "y": 4.5975
+      },
+      "prevControl": {
+        "x": 2.3876,
+        "y": 5.1397
+      },
+      "nextControl": null,
+      "isLocked": false,
+      "linkedName": null
+    }
+  ],
+  "rotationTargets": [
+    {
+      "waypointRelativePos": 4.0909,
+      "rotationDegrees": -29.9
+    },
+    {
+      "waypointRelativePos": 4.4545,
+      "rotationDegrees": -46
+    },
+    {
+      "waypointRelativePos": 5.1176,
+      "rotationDegrees": -62.3
+    },
+    {
+      "waypointRelativePos": 5.3529,
+      "rotationDegrees": -87
+    },
+    {
+      "waypointRelativePos": 11.08,
+      "rotationDegrees": -69.1
+    },
+    {
+      "waypointRelativePos": 14.9524,
+      "rotationDegrees": -53
+    },
+    {
+      "waypointRelativePos": 15.2,
+      "rotationDegrees": -37.5
+    },
+    {
+      "waypointRelativePos": 15.4667,
+      "rotationDegrees": -21.4
+    },
+    {
+      "waypointRelativePos": 15.7333,
+      "rotationDegrees": -5.4
+    },
+    {
+      "waypointRelativePos": 16,
+      "rotationDegrees": 10.7
+    },
+    {
+      "waypointRelativePos": 17.1429,
+      "rotationDegrees": 26.2
+    },
+    {
+      "waypointRelativePos": 17.2857,
+      "rotationDegrees": 42
+    },
+    {
+      "waypointRelativePos": 18.3846,
+      "rotationDegrees": 24.3
+    },
+    {
+      "waypointRelativePos": 18.6923,
+      "rotationDegrees": 8.2
+    },
+    {
+      "waypointRelativePos": 20,
+      "rotationDegrees": 24
+    },
+    {
+      "waypointRelativePos": 20.0615,
+      "rotationDegrees": 40.1
+    },
+    {
+      "waypointRelativePos": 20.1231,
+      "rotationDegrees": 56.1
+    },
+    {
+      "waypointRelativePos": 20.2154,
+      "rotationDegrees": 71.7
+    },
+    {
+      "waypointRelativePos": 20.2769,
+      "rotationDegrees": 87.7
+    },
+    {
+      "waypointRelativePos": 20.3385,
+      "rotationDegrees": 103.8
+    },
+    {
+      "waypointRelativePos": 20.4,
+      "rotationDegrees": 119.8
+    },
+    {
+      "waypointRelativePos": 20.4615,
+      "rotationDegrees": 135.8
+    },
+    {
+      "waypointRelativePos": 20.5231,
+      "rotationDegrees": 150.8
+    },
+    {
+      "waypointRelativePos": 20.6769,
+      "rotationDegrees": 168.2
+    },
+    {
+      "waypointRelativePos": 20.7385,
+      "rotationDegrees": 184.3
+    },
+    {
+      "waypointRelativePos": 20.8154,
+      "rotationDegrees": 200.9
+    },
+    {
+      "waypointRelativePos": 20.9692,
+      "rotationDegrees": 216.6
+    },
+    {
+      "waypointRelativePos": 22.2,
+      "rotationDegrees": 231.8
+    },
+    {
+      "waypointRelativePos": 22.45,
+      "rotationDegrees": 247.4
+    },
+    {
+      "waypointRelativePos": 23.3158,
+      "rotationDegrees": 264.6
+    },
+    {
+      "waypointRelativePos": 23.7544,
+      "rotationDegrees": 281
+    },
+    {
+      "waypointRelativePos": 23.8421,
+      "rotationDegrees": 299
+    },
+    {
+      "waypointRelativePos": 23.9123,
+      "rotationDegrees": 315.1
+    },
+    {
+      "waypointRelativePos": 34.0299,
+      "rotationDegrees": 299.6
+    },
+    {
+      "waypointRelativePos": 34.1194,
+      "rotationDegrees": 280.7
+    },
+    {
+      "waypointRelativePos": 34.9254,
+      "rotationDegrees": 296.2
+    },
+    {
+      "waypointRelativePos": 34.9851,
+      "rotationDegrees": 312.2
+    },
+    {
+      "waypointRelativePos": 36.0185,
+      "rotationDegrees": 327.9
+    },
+    {
+      "waypointRelativePos": 36.1111,
+      "rotationDegrees": 343.1
+    },
+    {
+      "waypointRelativePos": 36.2037,
+      "rotationDegrees": 359.1
+    },
+    {
+      "waypointRelativePos": 36.6667,
+      "rotationDegrees": 374.2
+    },
+    {
+      "waypointRelativePos": 37,
+      "rotationDegrees": 390
+    },
+    {
+      "waypointRelativePos": 37.3125,
+      "rotationDegrees": 408
+    },
+    {
+      "waypointRelativePos": 41.0882,
+      "rotationDegrees": 424.7
+    },
+    {
+      "waypointRelativePos": 41.1471,
+      "rotationDegrees": 440.5
+    },
+    {
+      "waypointRelativePos": 41.2059,
+      "rotationDegrees": 456.5
+    },
+    {
+      "waypointRelativePos": 41.2647,
+      "rotationDegrees": 472.6
+    },
+    {
+      "waypointRelativePos": 41.3235,
+      "rotationDegrees": 488.6
+    },
+    {
+      "waypointRelativePos": 41.3824,
+      "rotationDegrees": 504.5
+    },
+    {
+      "waypointRelativePos": 41.5735,
+      "rotationDegrees": 522.8
+    },
+    {
+      "waypointRelativePos": 41.6324,
+      "rotationDegrees": 538.8
+    },
+    {
+      "waypointRelativePos": 41.6912,
+      "rotationDegrees": 554.9
+    },
+    {
+      "waypointRelativePos": 41.75,
+      "rotationDegrees": 570.9
+    },
+    {
+      "waypointRelativePos": 41.8235,
+      "rotationDegrees": 587
+    },
+    {
+      "waypointRelativePos": 41.9118,
+      "rotationDegrees": 602.1
+    },
+    {
+      "waypointRelativePos": 41.9853,
+      "rotationDegrees": 617.2
+    },
+    {
+      "waypointRelativePos": 42.6,
+      "rotationDegrees": 633
+    },
+    {
+      "waypointRelativePos": 43.4,
+      "rotationDegrees": 649.5
+    },
+    {
+      "waypointRelativePos": 43.9,
+      "rotationDegrees": 665.7
+    },
+    {
+      "waypointRelativePos": 44.3125,
+      "rotationDegrees": 680.9
+    },
+    {
+      "waypointRelativePos": 44.75,
+      "rotationDegrees": 697.3
+    },
+    {
+      "waypointRelativePos": 45.5862,
+      "rotationDegrees": 712.9
+    },
+    {
+      "waypointRelativePos": 45.7241,
+      "rotationDegrees": 728.8
+    }
+  ],
+  "constraintZones": [],
+  "pointTowardsZones": [],
+  "eventMarkers": [
+    {
+      "name": "SOTM",
+      "waypointRelativePos": 5.4706,
+      "endWaypointRelativePos": null,
+      "command": {
+        "type": "named",
+        "data": {
+          "name": "SOTM"
+        }
+      }
+    },
+    {
+      "name": "Shoot",
+      "waypointRelativePos": 10.6207,
+      "endWaypointRelativePos": null,
+      "command": {
+        "type": "named",
+        "data": {
+          "name": "Shoot"
+        }
+      }
+    },
+    {
+      "name": "Intake",
+      "waypointRelativePos": 11.77,
+      "endWaypointRelativePos": null,
+      "command": {
+        "type": "named",
+        "data": {
+          "name": "Intake"
+        }
+      }
+    },
+    {
+      "name": "Shoot",
+      "waypointRelativePos": 11.89,
+      "endWaypointRelativePos": null,
+      "command": {
+        "type": "named",
+        "data": {
+          "name": "Shoot"
+        }
+      }
+    },
+    {
+      "name": "Intake",
+      "waypointRelativePos": 20.9385,
+      "endWaypointRelativePos": null,
+      "command": {
+        "type": "named",
+        "data": {
+          "name": "Intake"
+        }
+      }
+    },
+    {
+      "name": "SOTM",
+      "waypointRelativePos": 26.1538,
+      "endWaypointRelativePos": null,
+      "command": {
+        "type": "named",
+        "data": {
+          "name": "SOTM"
+        }
+      }
+    },
+    {
+      "name": "Shoot",
+      "waypointRelativePos": 38,
+      "endWaypointRelativePos": null,
+      "command": {
+        "type": "named",
+        "data": {
+          "name": "Shoot"
+        }
+      }
+    },
+    {
+      "name": "Intake",
+      "waypointRelativePos": 41.8235,
+      "endWaypointRelativePos": null,
+      "command": {
+        "type": "named",
+        "data": {
+          "name": "Intake"
+        }
+      }
+    },
+    {
+      "name": "Idle",
+      "waypointRelativePos": 49,
+      "endWaypointRelativePos": null,
+      "command": {
+        "type": "named",
+        "data": {
+          "name": "Idle"
+        }
+      }
+    },
+    {
+      "name": "Idle",
+      "waypointRelativePos": 49,
+      "endWaypointRelativePos": null,
+      "command": {
+        "type": "named",
+        "data": {
+          "name": "Idle"
+        }
+      }
+    }
+  ],
+  "globalConstraints": {
+    "maxVelocity": 3,
+    "maxAcceleration": 3,
+    "maxAngularVelocity": 540,
+    "maxAngularAcceleration": 720,
+    "nominalVoltage": 12,
+    "unlimited": false
+  },
+  "goalEndState": {
+    "velocity": 0,
+    "rotation": 733.4
+  },
+  "reversed": false,
+  "folder": null,
+  "idealStartingState": {
+    "velocity": 0,
+    "rotation": 0
+  },
+  "useDefaultConstraints": false
+}

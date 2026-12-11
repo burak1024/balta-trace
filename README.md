@@ -123,7 +123,8 @@ Test every auto in the project on the robot without rebuilding or deploying betw
 3. In **Test**, pick an auto. Click **⟲ Back to start** if the robot isn't on the auto's start: it has to be within **0.5 m and 15°**, because a PathPlanner auto resets the robot's position to its start.
 4. Click **▶ Send & Run**. The app sends the auto and its paths (as saved on disk) to the roboRIO's deploy folder and runs them. No deploy needed. Your next normal deploy replaces what was sent.
 5. Stop any time: **■ Stop**, **Esc**, any stick input, or disabling. The run also stops when the app goes quiet for 0.5 s.
-6. **Time limit:** the run stops when the auto period is over, like in a match: 20 s for 2026 REBUILT, 15 s for 2025 and 2024. Change it under **Auto length** (empty = the field's). The tab also shows an **estimated time** for each auto (its paths and waits) and warns when it won't fit.
+6. **Time limit:** the run stops when the auto period is over, like in a match: 20 s for 2026 REBUILT, 15 s for 2025 and 2024. Set your own under **Auto length** in the Record or Test tab (empty = the field's); **recording stops by itself** at the same limit. The Test tab also shows an **estimated time** for each auto and warns when it won't fit.
+7. **Walls:** if a path of the auto drives into a wall, or turns so the robot's corners hit one, the Test tab says so before running. **Open in Edit to fix** → **Move the path off the walls** re-fits it a little away from the walls and keeps the robot straight where it has no room to turn (events and slow zones stay; Ctrl+Z undoes).
 
 After each run the field shows the **planned path** (grey, dashed) and **what the robot drove** (gold), with dots where event markers fired. The result shows how far off it ended (cm, °), the run time, the farthest it got from the path, and which events fired or didn't. The last 20 runs of each auto are kept in the project. Click a row to draw that run again. If the auto changed between runs, the history says so.
 
@@ -135,6 +136,10 @@ Notes:
 ## Turning the field
 
 The **⇅** button next to the field picker shows the field vertical (blue alliance at the bottom, red at the top). **⇄** turns it back. Everything works the same way in both views.
+
+## Paths from recordings stay off walls
+
+**Make path** keeps the path at least 4 cm off every wall (with your robot size): recorded points that touched a wall are moved out, corners get an extra point, and where the robot has no room to turn (for example inside the TRENCH) it stays straight and turns before or after. Headings are saved between −180° and 180°.
 
 ## Robot size
 

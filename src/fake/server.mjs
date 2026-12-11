@@ -85,7 +85,7 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
       let start = autoStartPose(auto, paths), steps = runSteps(auto, paths);
       if (world.red && start) {
         start = { x: f.w - start.x, y: f.h - start.y, rotDeg: start.rotDeg + 180 };
-        steps = steps.map((s) => (s.points ? { ...s, points: s.points.map((q) => ({ x: f.w - q.x, y: f.h - q.y })), startDeg: s.startDeg + 180, endDeg: s.endDeg + 180 } : s));
+        steps = steps.map((s) => (s.points ? { ...s, points: s.points.map((q) => ({ x: f.w - q.x, y: f.h - q.y })), headings: s.headings && s.headings.map((d) => d + 180), startDeg: s.startDeg + 180, endDeg: s.endDeg + 180 } : s));
       }
       if (!start || !steps.some((s) => s.points)) { setAuto('refused:the auto has no paths'); return; }
       const away = Math.hypot(start.x - pose.x, start.y - pose.y), turn = Math.abs(wrap(start.rotDeg * Math.PI / 180 - pose.heading)) * 180 / Math.PI;
@@ -108,8 +108,15 @@ export function startFakeRobot({ port = 5810, log = () => {} } = {}) {
         if (d <= budget) { p.x = tgt.x; p.y = tgt.y; budget -= d; run.pi++; for (const e of st.events) if (e.at === run.pi) fireEvent(e.name); }
         else { p.x += (tgt.x - p.x) / d * budget; p.y += (tgt.y - p.y) / d * budget; budget = 0; }
       }
-      const frac = run.pi / Math.max(1, st.points.length - 1), sd = st.startDeg * Math.PI / 180;
-      p.heading = sd + wrap(st.endDeg * Math.PI / 180 - sd) * frac;
+      if (st.headings) { // follow the rotation targets like PathPlannerLib, between the two nearest points
+        const a = st.headings[run.pi] * Math.PI / 180, b = st.headings[Math.min(run.pi + 1, st.points.length - 1)] * Math.PI / 180;
+        const seg = run.pi < st.points.length - 1 ? Math.hypot(st.points[run.pi + 1].x - st.points[run.pi].x, st.points[run.pi + 1].y - st.points[run.pi].y) : 0;
+        const t = seg ? Math.min(1, Math.hypot(p.x - st.points[run.pi].x, p.y - st.points[run.pi].y) / seg) : 0;
+        p.heading = a + wrap(b - a) * t;
+      } else {
+        const frac = run.pi / Math.max(1, st.points.length - 1), sd = st.startDeg * Math.PI / 180;
+        p.heading = sd + wrap(st.endDeg * Math.PI / 180 - sd) * frac;
+      }
       const moved = moveWithCollisions(pose, p, world.obs, world.r, f);
       run.stuck = Math.hypot(moved.x - p.x, moved.y - p.y) > 1e-3 ? run.stuck + 1 : 0;
       pose = moved;

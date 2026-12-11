@@ -1,6 +1,6 @@
 // Robot link: keeps an NT4 connection to 10.TE.AM.2, auto-reconnects, and feeds the pose + gamepads into the store.
 import { decodeMulti, encode } from '../../node_modules/@msgpack/msgpack/dist.esm/index.mjs';
-import { fieldObstacles, buildGrid, findRoute } from '../core/obstacles.js';
+import { fieldObstacles, buildGrid, findRoute, pathHits, turnHits } from '../core/obstacles.js';
 import { robotSize } from '../core/robotsize.js';
 import { BRIDGE, ALLIANCE_TOPIC, effectiveAlliance, flipPose, requestText } from '../core/bridge.js';
 import { AUTO, parseAutoStatus, parseEvent } from '../core/autotest.js';
@@ -123,6 +123,11 @@ export function plannedRoute() {
 // Typed in Project → Robot, else PathPlanner's settings.json, else 90 x 90 cm.
 export function robotDims() { return robotSize(store.proj, store.robot && store.robot.ppSettings); }
 export function robotHalf() { return robotDims().half; }
+// Walls and robot size for keeping paths off walls (pathfit's clear option).
+export function clearance() {
+  const f = currentField(), obs = obstacles(), r = robotHalf();
+  return { field: f, obstacles: obs, r, hits: (p) => pathHits(p, f, obs, r), turnHits: (p) => turnHits(p, f, obs, r) };
+}
 // Walls, HUB, TRENCH sides and TOWER on the shown field (2026 only), for this robot's height.
 export function obstacles() { return fieldObstacles(currentField(), { robotHeightCm: store.proj && store.proj.robotHeightCm }); }
 function world() {

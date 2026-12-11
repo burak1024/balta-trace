@@ -1,5 +1,6 @@
 // Auto test bench: read PathPlanner .auto files, pack them for the robot, and measure a run.
 import { pointOnPath } from './bezier.js';
+import { headingAt } from './pathfit.js';
 
 export const AUTO = {
   upload: '/BaltaTrace/Upload',          // string JSON {id, files:[{kind, name, text}]}   app -> robot
@@ -121,7 +122,8 @@ export function runSteps(auto, paths, per = 20) {
     const points = plannedPoints([n], paths, per);
     const events = ((p.eventMarkers) || []).filter((m) => m && m.name).map((m) => ({ at: Math.round(Math.max(0, +m.waypointRelativePos || 0) * per), name: String(m.name) }));
     const maxV = Math.min(3, +((p.globalConstraints && p.globalConstraints.maxVelocity) || 2)) || 2;
-    steps.push({ points, events, maxV, startDeg: +((p.idealStartingState && p.idealStartingState.rotation) || 0), endDeg: +((p.goalEndState && p.goalEndState.rotation) || 0) });
+    const h = headingAt(p), headings = points.map((_, k) => h(k / per));
+    steps.push({ points, events, maxV, headings, startDeg: +((p.idealStartingState && p.idealStartingState.rotation) || 0), endDeg: +((p.goalEndState && p.goalEndState.rotation) || 0) });
   };
   const visit = (c) => {
     if (!c || typeof c !== 'object') return;

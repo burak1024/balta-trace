@@ -74,3 +74,51 @@ describe('zone markers', () => {
     expect(p.eventMarkers[0].endWaypointRelativePos).toBeNull();
   });
 });
+
+import { pathToRecording, refitPath } from '../src/core/pathfit.js';
+import { fieldObstacles, pathHits } from '../src/core/obstacles.js';
+import { getField } from '../src/core/fields.js';
+import fs from 'node:fs';
+describe('recordings stay off walls', () => {
+  const field = getField('2026-rebuilt'), obstacles = fieldObstacles(field, {});
+  const clear = { field, obstacles, r: 0.45, hits: (p) => pathHits(p, field, obstacles, 0.45) };
+  it('wraps headings to -180..180', () => {
+    const samples = []; for (let i = 0; i <= 100; i++) samples.push({ t: i / 10, x: 2 + i * 0.03, y: 3, rotDeg: i * 7.5 }); // 750 degrees of turning
+    const p = recordingToPath({ samples, events: [] });
+    for (const r of p.rotationTargets) expect(Math.abs(r.rotationDegrees)).toBeLessThanOrEqual(180);
+    expect(p.goalEndState.rotation).toBeCloseTo(30, 1);
+  });
+  it('keeps a drive along the side wall and through the TRENCH clear of walls', () => {
+    const samples = []; // hugging the wall at y = 0.45, straight through the blue TRENCH (outer leg is y 0..0.15)
+    for (let i = 0; i <= 120; i++) samples.push({ t: i / 20, x: 2 + i * 0.05, y: 0.45 + 0.08 * Math.sin(i / 4), rotDeg: 0 });
+    expect(pathHits(recordingToPath({ samples, events: [] }), field, obstacles, 0.45).length).toBeGreaterThan(0); // the old way
+    const p = recordingToPath({ samples, events: [] }, { clear });
+    expect(pathHits(p, field, obstacles, 0.45)).toEqual([]);
+  });
+  it('re-fits the saved Recorded Path so it no longer hits anything, keeping its events', () => {
+    const old = JSON.parse(fs.readFileSync('tests/fixtures/recorded-path.path', 'utf8'));
+    const p = recordingToPath(pathToRecording(old), { clear });
+    expect(pathHits(p, field, obstacles, 0.45)).toEqual([]);
+    expect(p.eventMarkers.map((m) => m.name)).toEqual(old.eventMarkers.map((m) => m.name));
+    expect(p.goalEndState.rotation).toBeCloseTo(733.4 - 720, 0);
+    expect(Math.hypot(p.waypoints[0].anchor.x - old.waypoints[0].anchor.x, p.waypoints[0].anchor.y - old.waypoints[0].anchor.y)).toBeLessThan(0.2);
+  });
+});
+
+import { turnHits } from '../src/core/obstacles.js';
+describe('turning near walls', () => {
+  const field = getField('2026-rebuilt'), obstacles = fieldObstacles(field, {});
+  const clear = { field, obstacles, r: 0.45, hits: (p) => pathHits(p, field, obstacles, 0.45), turnHits: (p) => turnHits(p, field, obstacles, 0.45) };
+  it('finds a path that turns the robot inside the TRENCH', () => {
+    const samples = []; for (let i = 0; i <= 120; i++) samples.push({ t: i / 20, x: 2 + i * 0.05, y: 0.7, rotDeg: -45 });
+    expect(turnHits(recordingToPath({ samples, events: [] }), field, obstacles, 0.45).length).toBeGreaterThan(0);
+  });
+  it('keeps the robot straight where turning would hit, and the saved Recorded Path has no turn hits after re-fitting', () => {
+    const samples = []; for (let i = 0; i <= 120; i++) samples.push({ t: i / 20, x: 2 + i * 0.05, y: 0.7, rotDeg: -45 });
+    expect(turnHits(recordingToPath({ samples, events: [] }, { clear }), field, obstacles, 0.45)).toEqual([]);
+    const old = JSON.parse(fs.readFileSync('tests/fixtures/recorded-path.path', 'utf8'));
+    const p = refitPath(old, clear);
+    expect(turnHits(p, field, obstacles, 0.45)).toEqual([]);
+    expect(pathHits(p, field, obstacles, 0.45)).toEqual([]);
+  });
+});

@@ -2,14 +2,14 @@
 import { store, status, renderSide, currentField } from './app.js';
 import { saveProj } from './projects.js';
 import { pathHits } from '../core/obstacles.js';
-import { obstacles, robotHalf } from './robot.js';
+import { obstacles, robotHalf, clearance } from './robot.js';
 import { fieldZones, zoneWarnings, slowZoneFor, TRENCH_CLEARANCE_CM, BUMP_HEIGHT_CM, BUMP_SLOW_MPS } from '../core/zones.js';
 import { drawPath, drawTrail, drawMarkers, drawRobot } from './field.js';
 import { fieldToCanvas, canvasToField } from '../core/geometry.js';
 import { pointOnPath } from '../core/bezier.js';
 import { sanitizeName, makeAuto, namedCommandsSnippet, planSave } from '../core/ppfiles.js';
 import { shiftForInsert, shiftForDelete } from '../core/editops.js';
-import { DEFAULT_CONSTRAINTS } from '../core/pathfit.js';
+import { DEFAULT_CONSTRAINTS, refitPath } from '../core/pathfit.js';
 import { eventNames } from './events.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -166,19 +166,32 @@ function zonesSection(p) {
     'tower-roof': (s) => `Drives under the ${s} TOWER, but its supports start 72 cm up and the robot is taller.`,
     'trench-wall': (s) => `Runs into the side of the ${s} TRENCH. Robots only go straight through the TRENCH; they can't move sideways between it and the BUMP.`,
   };
-  const hits = pathHits(p, currentField(), obstacles(), robotHalf()).filter((x) => HIT_TEXT[x.kind])
-    .map((x) => ({ level: 'error', text: `${x.startPos.toFixed(2)}–${x.endPos.toFixed(2)}: ${HIT_TEXT[x.kind](x.side ? `${x.side}-side` : '')}` }));
+  const WALL_NAME = { wall: 'guardrail', hub: 'HUB', 'tower-upright': 'TOWER upright', 'tower-roof': 'TOWER', 'trench-wall': 'TRENCH side' };
+  const hits = [
+    ...pathHits(p, currentField(), obstacles(), robotHalf()).filter((x) => HIT_TEXT[x.kind])
+      .map((x) => ({ level: 'error', text: `${x.startPos.toFixed(2)}–${x.endPos.toFixed(2)}: ${HIT_TEXT[x.kind](x.side ? `${x.side}-side` : '')}` })),
+    ...clearance().turnHits(p).map((x) => ({ level: 'error', text: `${x.startPos.toFixed(2)}–${x.endPos.toFixed(2)}: Turned this way, the robot's corners hit the ${x.side ? `${x.side}-side ` : ''}${WALL_NAME[x.wall] || 'wall'}. Keep it straight there.` })),
+  ];
   zoneWarns = [...hits, ...zoneWarns];
+  const fixBtn = hits.length ? '<div class="row" style="margin:4px 0 8px"><button class="btn primary" id="keepClear">Move the path off the walls</button></div><p class="sub">Re-fits the path a little away from every wall it touches; events and slow zones stay. Ctrl+Z undoes it.</p>' : '';
   const zones = p.constraintZones || [];
   return `<div class="section"><h3>Trench &amp; bump</h3>
     <div class="field"><label>Robot height (cm)</label><input type="number" step="1" min="0" id="rHeight" value="${h ? esc(h) : ''}" placeholder="tallest point"></div>
-    ${zoneWarns.map((w, i) => `<div class="zw ${w.level}"><span>${ZICON[w.level]}</span><div>${esc(w.text)}${w.fix === 'slow' ? `<div><button class="btn" data-zfix="${i}">Slow down here (${BUMP_SLOW_MPS} m/s)</button></div>` : ''}</div></div>`).join('')
+    ${fixBtn}${zoneWarns.map((w, i) => `<div class="zw ${w.level}"><span>${ZICON[w.level]}</span><div>${esc(w.text)}${w.fix === 'slow' ? `<div><button class="btn" data-zfix="${i}">Slow down here (${BUMP_SLOW_MPS} m/s)</button></div>` : ''}</div></div>`).join('')
       || '<div class="sub">This path doesn\'t cross a TRENCH or BUMP or hit a wall.</div>'}
     ${zones.length ? `<h3 style="margin-top:8px">Slow zones</h3>${zones.map((z, i) => `<div class="list-item"><span>${esc(z.name || 'Zone')} · ${esc(z.constraints && z.constraints.maxVelocity)} m/s</span><span><span class="tag">${esc(z.minWaypointRelativePos)}–${esc(z.maxWaypointRelativePos)}</span> <button class="btn" data-zdel="${i}" title="Remove">✕</button></span></div>`).join('')}` : ''}
     <p class="sub">TRENCH opening: ${TRENCH_CLEARANCE_CM} cm (22.25 in) tall, 1.28 m wide. BUMP: ${BUMP_HEIGHT_CM} cm tall, 15° ramps. Areas are drawn on the field; positions are approximate.</p>
   </div>`;
 }
 function wireZones(el, p) {
+  const kc = el.querySelector('#keepClear');
+  if (kc) kc.addEventListener('click', () => {
+    snapshot();
+    try { store.path = refitPath(store.path, clearance()); } catch (e) { undo.pop(); return status(`Could not move the path: ${e.message}`, true); }
+    sel = null; renderSide();
+    const left = clearance().hits(store.path).length + clearance().turnHits(store.path).length;
+    status(left ? `Moved, but ${left} spot(s) still touch a wall: fix them by hand` : 'Path moved off the walls. Save it to keep it.', !!left);
+  });
   const hIn = el.querySelector('#rHeight');
   if (hIn) hIn.addEventListener('change', () => { const v = parseFloat(hIn.value); if (store.proj) { store.proj.robotHeightCm = v > 0 ? v : null; saveProj(); } renderSide(); });
   el.querySelectorAll('[data-zfix]').forEach((b) => b.addEventListener('click', () => {
